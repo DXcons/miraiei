@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>案件 | 未来栄 図面管理システム</title>
-<link rel="stylesheet" href="css/style.css?v=20261118a">
+<link rel="stylesheet" href="css/style.css?v=20261127b">
 </head>
 <body>
 
@@ -370,9 +370,10 @@
           <select id="dnAddrMark" title="本社・工場の住所の前の□を、黒く塗りつぶします"></select>
         </div>
       </div>
-      <div class="filter-label" style="margin:6px 0 8px;">納品する品物 <span class="field-note">チェックした行が納品書に載ります。名称・備考はここで直せます。</span></div>
+      <div class="filter-label" style="margin:6px 0 8px;">納品する品物 <span class="field-note">チェックした行が納品書に載ります。まだ出荷していない部品にチェックが入っています。一部だけ出荷するときは、出荷しない部品のチェックを外してください。名称・備考はここで直せます。</span></div>
       <div class="table-wrap"><table class="po-lines" id="dnLines"></table></div>
       <div class="po-line-actions"><span class="po-total" id="dnTotal"></span></div>
+      <label class="check-label"><input type="checkbox" id="dnMark" checked> 印刷したら、チェックした部品を出荷済みにする（出荷日＝発行日。全部出荷したら案件を「出荷済み」に移す）</label>
     </div>
     <div class="modal-foot">
       <span></span>
@@ -421,7 +422,7 @@
 <script src="js/common.js?v=20261110c"></script>
 <script src="js/pdf-store.js?v=20261014a"></script>
 <script src="js/case-store.js?v=20261112a"></script>
-<script src="js/order-store.js?v=20261029a"></script>
+<script src="js/order-store.js?v=20261127b"></script>
 <script src="js/doc-store.js?v=20261118a"></script>
 <script src="js/pdf-split.js?v=20261020a"></script>
 <script src="js/pdf-annotate.js?v=20261101a"></script>
@@ -956,8 +957,13 @@
     document.getElementById("dnIssueDate").value = todayText();
     document.getElementById("dnSlipNo").value = (ORDER && ORDER.orderNo) || "";
     fillAddrMarkSelect(document.getElementById("dnAddrMark"));
+    // 部品ごとの出荷(2026-11-27)：まだ出荷していない部品にチェック。全部出荷済みなら(作り直し用に)全部にチェック
+    const unshipped = ROWS.filter((r) => !isItemShipped(r, ORDER)).length;
+    document.getElementById("dnMark").checked = unshipped > 0;
     dnLines = ROWS.map((r) => ({
-      checked: true,
+      rowId: r.id,
+      shipped: itemShipDate(r, ORDER),
+      checked: unshipped ? !isItemShipped(r, ORDER) : true,
       name: `${r.drawingNo}　${r.productName || ""}`.trim(),
       qty: r.qty || "", unit: "個", unitPrice: r.orderUnitPrice ?? "",
       // DIDは注文番号ごとに備考へ入れていた
@@ -973,17 +979,18 @@
 
   function renderDnLines() {
     document.getElementById("dnLines").innerHTML = `
-      <thead><tr><th></th><th>名称</th><th>数量</th><th>単位</th><th>単価</th><th>金額</th><th>備考欄</th></tr></thead>
+      <thead><tr><th></th><th>出荷</th><th>名称</th><th>数量</th><th>単位</th><th>単価</th><th>金額</th><th>備考欄</th></tr></thead>
       <tbody>${dnLines.length ? dnLines.map((l, i) => `
         <tr>
           <td><input type="checkbox" data-di="${i}" data-dk="checked" ${l.checked ? "checked" : ""}></td>
+          <td>${l.shipped ? `<span class="dn-shipped-note" title="この部品は出荷済みです">済 ${escapeHtml(formatOrderDate(l.shipped))}</span>` : `<span class="dn-shipped-note">まだ</span>`}</td>
           <td><input class="w-name" type="text" data-di="${i}" data-dk="name" value="${escapeHtml(l.name)}"></td>
           <td><input class="w-n" type="number" data-di="${i}" data-dk="qty" value="${escapeHtml(l.qty)}"></td>
           <td><input class="w-xs" type="text" data-di="${i}" data-dk="unit" value="${escapeHtml(l.unit)}"></td>
           <td><input class="w-p" type="number" data-di="${i}" data-dk="unitPrice" value="${escapeHtml(l.unitPrice)}"></td>
           <td class="num">${formatYen((Number(l.qty) || 0) * (Number(l.unitPrice) || 0))}</td>
           <td><input class="w-spec" type="text" data-di="${i}" data-dk="note" value="${escapeHtml(l.note)}"></td>
-        </tr>`).join("") : `<tr><td colspan="7" class="doc-empty">表の行がありません。先に「＋ 行を追加」で品物を入れてください。</td></tr>`}</tbody>`;
+        </tr>`).join("") : `<tr><td colspan="8" class="doc-empty">表の行がありません。先に「＋ 行を追加」で品物を入れてください。</td></tr>`}</tbody>`;
     const sum = () => dnLines.filter((l) => l.checked).reduce((t, l) => t + (Number(l.qty) || 0) * (Number(l.unitPrice) || 0), 0);
     const showTotal = () => {
       const s = sum();
@@ -1015,6 +1022,86 @@
       slipNo: document.getElementById("dnSlipNo").value.trim(),
       lines: lines.map((l) => ({ ...l, date: issueDate })),
     }), "portrait");
+    if (document.getElementById("dnMark").checked) await markDnShipped(lines, issueDate);
+  }
+
+  // 納品書に載せた部品を出荷済みにする(出荷済みの部品はそのまま)。
+  // 部品が全部出荷済みになったら、案件を「納品済み」(出荷済み)にする。出荷日は最後に出荷した日
+  async function markDnShipped(lines, issueDate) {
+    const dnNo = document.getElementById("dnSlipNo").value.trim();
+    const targets = lines.map((l) => ROWS.find((r) => r.id === l.rowId)).filter((r) => r && !isItemShipped(r, ORDER));
+    if (!targets.length) return;
+    try {
+      for (const r of targets) {
+        const f = { shippedDate: issueDate, dnNo };
+        await updateCaseItem(r.id, f);
+        Object.assign(r, f);
+      }
+      let message = `${targets.length}種を出荷済みにしました（${ROWS.filter((r) => isItemShipped(r, ORDER)).length}/${ROWS.length}種）`;
+      if (ORDER && isShipPending(ORDER.status) && ROWS.every((r) => r.shippedDate)) {
+        const last = ROWS.map((r) => r.shippedDate).sort().pop();
+        const fields = { status: "納品済み", shippedDate: last };
+        const data = await updateOrder(ORDER.id, fields);
+        Object.assign(ORDER, fields, { updatedAtText: data.updatedAtText });
+        message = "全部の部品を出荷したので、案件を「出荷済み」に移しました";
+      }
+      renderBreadcrumb();
+      renderInfo();
+      render();
+      toast(message);
+    } catch (err) {
+      console.error("出荷済みにできませんでした", err);
+      toast("納品書は印刷しましたが、出荷済みにできませんでした。");
+    }
+  }
+
+  // 部品の出荷を取り消す(案件の表の「出荷」の列から)。請求済みの部品は取り消せない
+  async function undoItemShip(id) {
+    const r = ROWS.find((x) => x.id === id);
+    if (!r || !r.shippedDate || busy) return;
+    if (isItemInvoiced(r, ORDER)) return toast("請求済みの部品は、出荷を取り消せません。");
+    if (!confirm(`「${r.drawingNo}　${r.productName || ""}」の出荷（${formatOrderDate(r.shippedDate)}）を取り消して、まだ出荷していない状態に戻しますか？`)) return;
+    busy = true;
+    try {
+      // 出荷済みの案件なら出荷待ちに戻す(残りの部品は出荷済みのまま)。
+      // 案件の出荷日で出荷済みになっていた部品には、その日を部品の出荷日として残す
+      if (ORDER && ORDER.status === "納品済み") {
+        const day = orderShipDate(ORDER);
+        for (const x of ROWS.filter((x) => x.id !== r.id && !x.shippedDate)) {
+          await updateCaseItem(x.id, { shippedDate: day });
+          x.shippedDate = day;
+        }
+      }
+      const f = { shippedDate: "", dnNo: "" };
+      await updateCaseItem(r.id, f);
+      Object.assign(r, f);
+      if (ORDER && ORDER.status === "納品済み") {
+        const fields = { status: "製作中", shippedDate: "" };
+        const data = await updateOrder(ORDER.id, fields);
+        Object.assign(ORDER, fields, { updatedAtText: data.updatedAtText });
+      }
+      renderBreadcrumb();
+      renderInfo();
+      render();
+      toast("出荷を取り消しました");
+    } catch (err) {
+      console.error("出荷の取り消しに失敗しました", err);
+      toast("取り消しできませんでした。");
+    } finally {
+      busy = false;
+    }
+  }
+
+  // 表の「出荷」の列：出荷日・請求日
+  function shipCellHtml(r) {
+    const shipped = itemShipDate(r, ORDER);
+    if (!isItemShipped(r, ORDER)) return `<span class="text-muted">まだ</span>`;
+    const billed = itemInvoiceDate(r, ORDER);
+    return `<div class="ship-cell">
+        出荷 ${escapeHtml(shipped ? formatOrderDate(shipped) : "済み")}${r.dnNo ? `<br><span class="text-muted">伝票№ ${escapeHtml(r.dnNo)}</span>` : ""}
+        ${billed ? `<br>請求 ${escapeHtml(billed === "-" ? "済み" : formatOrderDate(billed))}` : `<br><span class="text-muted">請求まだ</span>`}
+        ${r.shippedDate && !billed ? `<button type="button" class="btn btn-ghost btn-sm ship-undo" data-unship-row="${escapeHtml(r.id)}" title="この部品の出荷を取り消す">取消</button>` : ""}
+      </div>`;
   }
 
   /* ==========================================================
@@ -1067,12 +1154,13 @@
               <div class="doc-icon">${fileIcon(f.mimeType, f.fileName)}</div>
               <div class="doc-info">
                 <button type="button" class="doc-name" data-file="${f.id}">${escapeHtml(f.fileName)}</button>
-                <div class="doc-meta">${formatFileSize(f.fileSize)}・${escapeHtml(f.createdAtText || "")} 登録${f.editedAtText ? `・${escapeHtml(f.editedAtText)} 書き込み` : ""}</div>
+                <div class="doc-meta">${formatFileSize(f.fileSize)}・${escapeHtml(f.createdAtText || "")} ${f.replacedFrom ? "差し替え" : "登録"}${f.editedAtText ? `・${escapeHtml(f.editedAtText)} 書き込み` : ""}${f.renamedAtText ? `・${escapeHtml(f.renamedAtText)} 名前を変更` : ""}</div>
               </div>
               <div class="doc-actions">
                 <button type="button" class="btn btn-secondary btn-sm" data-file="${f.id}">表示</button>
                 ${fileViewKind(f.mimeType, f.fileName) === "pdf"
                   ? `<button type="button" class="btn btn-secondary btn-sm" data-file-annotate="${f.id}" title="白塗り・文字・矢印などを書き込みます">✏️ 書き込む</button>` : ""}
+                <button type="button" class="btn btn-ghost btn-sm" data-file-rename="${f.id}" title="この書類の名前を変えます（中身はそのまま）">名前</button>
                 <button type="button" class="btn btn-ghost btn-sm" data-file-replace="${f.id}" title="書き込みをしたPDFなどで、この書類を置き換えます">差し替え</button>
                 <button type="button" class="btn btn-ghost btn-sm btn-danger" data-file-del="${f.id}">削除</button>
               </div>
@@ -1272,6 +1360,7 @@
                 <th class="num">外注単価</th>
                 <th>外注先</th>
                 <th>受注年月日</th>
+                <th>出荷・請求</th>
                 <th>図面</th>
                 <th></th>
               </tr>
@@ -1291,6 +1380,7 @@
                     ? `<button type="button" class="cost-toggle" data-cost="${escapeHtml(r.id)}">内訳${openCosts.has(r.id) ? "▴" : "▾"}</button>` : ""}</td>
                   <td>${escapeHtml(outsourcerLabel(r) || "-")}</td>
                   <td>${escapeHtml(formatCaseDate(r.orderDate))}</td>
+                  <td>${shipCellHtml(r)}</td>
                   <td>${r.drawingId || r.drawingFileId
                     ? `<button type="button" class="btn btn-secondary btn-sm" data-view="${escapeHtml(r.id)}">図面表示</button>`
                     : `<span class="text-muted">なし</span>`}</td>
@@ -1315,6 +1405,11 @@
         else openCosts.add(id);
         render();
       }));
+    area.querySelectorAll("[data-unship-row]").forEach((btn) =>
+      btn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        undoItemShip(btn.dataset.unshipRow);
+      }));
     area.querySelectorAll("[data-edit]").forEach((btn) =>
       btn.addEventListener("click", (ev) => {
         ev.stopPropagation();
@@ -1331,7 +1426,7 @@
     return `
       <tr class="cost-row">
         <td></td>
-        <td colspan="8">
+        <td colspan="9">
           <table class="cost-table">
             <thead><tr><th>工程</th><th>外注先</th><th class="num">単価（1個あたり）</th><th class="num">数量</th><th>根拠</th></tr></thead>
             <tbody>
@@ -1874,6 +1969,14 @@
     if (view) return viewFile(view.dataset.file);
     const del = ev.target.closest("[data-file-del]");
     if (del) return removeFile(del.dataset.fileDel);
+    const ren = ev.target.closest("[data-file-rename]");
+    if (ren) {
+      const f = FILES.find((x) => x.id === ren.dataset.fileRename);
+      if (f) promptRenameOrderFile(f)
+        .then((done) => { if (done) { renderDocs(); toast("名前を変えました"); } })
+        .catch((err) => { console.error("名前を変えられませんでした", err); toast("名前を変えられませんでした。"); });
+      return;
+    }
     const rep = ev.target.closest("[data-file-replace]");
     if (rep) {
       replacingId = rep.dataset.fileReplace;

@@ -59,6 +59,51 @@ function isShipped(value) {
   return value === "納品済み" || value === "請求済み" || value === "入金済み";
 }
 
+/* ---------- 部品ごとの出荷・請求(2026-11-27) ----------
+   1つの案件の部品(表の行 caseItems)を、何回かに分けて出荷・請求できるようにする。
+   行に shippedDate(出荷日)・dnNo(納品書の伝票№)・invoicedDate(請求日)・invoiceNo を入れる。
+   行に日付が無いときは、案件の状態に従う(以前からの「案件まるごと」の出荷・請求と同じ扱い)：
+     案件が出荷済み → 案件の出荷日に出荷した／案件が請求済み・入金済み → 請求した。
+   一部だけ出荷した案件は「出荷待ち」に残り、出荷した部品は出荷した月のフォルダにも出る(請求書のため)。 */
+
+// 案件の出荷日(無ければ最終の納期 → 受注日で代わりにする)
+function orderShipDate(order) {
+  return order.shippedDate || order.dueDate || orderReceivedDate(order) || "";
+}
+
+// 部品の出荷日(""なら未出荷)
+function itemShipDate(row, order) {
+  if (row.shippedDate) return row.shippedDate;
+  return order && isShipped(order.status) ? orderShipDate(order) : "";
+}
+
+function isItemShipped(row, order) {
+  return !!row.shippedDate || !!(order && isShipped(order.status));
+}
+
+// 部品の請求日(""なら未請求。請求済みでも日付が分からなければ"-")
+function itemInvoiceDate(row, order) {
+  if (row.invoicedDate) return row.invoicedDate;
+  return order && (order.status === "請求済み" || order.status === "入金済み") ? (order.invoiceDate || "-") : "";
+}
+
+function isItemInvoiced(row, order) {
+  return !!itemInvoiceDate(row, order);
+}
+
+// 日付 → "2026-10"(無ければ"none")
+function monthOfDate(dateText) {
+  return (dateText || "").slice(0, 7) || "none";
+}
+
+// その案件の部品(表の行)。allRows は fetchCaseItems() の結果
+function orderItemRows(order, allRows) {
+  if (!order || !order.caseCode || !allRows) return [];
+  const code = String(order.caseCode).trim();
+  const group = customerGroupOf(order.customer);
+  return allRows.filter((d) => String(d.productCode || "").trim() === code && customerGroupOf(d.customer) === group);
+}
+
 /* ---------- 外注次加工 ----------
    dueDate は客先に収める「納期」。外注先での次加工がある案件だけ outsourceNext を立て、
    その日程を nextDueDate に手で入れる(2026-10-27 社長のコメントで「二次依頼なし」から変更)。
@@ -401,10 +446,48 @@ async function saveOrderFile(orderId, docType, file, onProgress) {
 }
 
 // 書類を差し替える(Edgeで書き込みをしたPDFなど)。同じ案件・同じ種類で新しく保存してから、元の書類を消す
+// 一覧の「最終更新」に「差し替え」と出せるよう、元の書類の名前を replacedFrom に残す(2026-11-27)
 async function replaceOrderFile(old, file, onProgress) {
   const saved = await saveOrderFile(old.orderId, old.docType, file, onProgress);
+  await db.collection(ORDER_FILE_COLLECTION).doc(saved.id).update({ replacedFrom: old.fileName || "" });
+  saved.replacedFrom = old.fileName || "";
   await deleteOrderFile(old.id);
   return saved;
+}
+
+// 書類の名前を変える(中身はそのまま)。拡張子を消したときは元の拡張子を付ける(2026-11-27)
+async function renameOrderFile(file, newName) {
+  let name = String(newName || "").trim().replace(/[\/:*?"<>|]/g, "_");
+  if (!name) throw new Error("名前が空です。");
+  const ext = (/\.[^.]+$/.exec(file.fileName || "") || [""])[0];
+  if (ext && !name.toLowerCase().endsWith(ext.toLowerCase())) name += ext;
+  const now = new Date();
+  const fields = {
+    fileName: name,
+    renamedBy: auth.currentUser ? auth.currentUser.email : "",
+    renamedAtText: `${now.getFullYear()}/${pad2(now.getMonth() + 1)}/${pad2(now.getDate())} ${pad2(now.getHours())}:${pad2(now.getMinutes())}`,
+  };
+  await db.collection(ORDER_FILE_COLLECTION).doc(file.id).update(fields);
+  return fields;
+}
+
+// 名前を変える：今の名前(拡張子なし)を入れた入力欄を出す。変えたら保存して fields を返す(やめたらnull)
+async function promptRenameOrderFile(file) {
+  const base = String(file.fileName || "").replace(/\.[^.]+$/, "");
+  const input = prompt("新しい名前を入れてください（拡張子 .pdf などは自動で付きます）", base);
+  if (input === null || input.trim() === "" || input.trim() === base) return null;
+  const fields = await renameOrderFile(file, input);
+  Object.assign(file, fields);
+  return fields;
+}
+
+// 書類の登録・差し替え・書き込み・名前の変更のうち、いちばん新しいもの { at:"2026/11/25 17:53", text }
+function fileActivities(f) {
+  const kind = f.docType === "図面" ? "図面" : "書類";
+  const list = [{ at: f.createdAtText || "", text: f.replacedFrom ? `${kind}を差し替え` : `${kind}を追加` }];
+  if (f.editedAtText) list.push({ at: f.editedAtText, text: `${kind}に書き込み` });
+  if (f.renamedAtText) list.push({ at: f.renamedAtText, text: `${kind}の名前を変更` });
+  return list.filter((a) => a.at);
 }
 
 /* 書類の中身だけを上書きする(図面への書き込みを保存するとき)。

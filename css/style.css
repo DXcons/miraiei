@@ -3821,3 +3821,65 @@ body:not(.make-mode) .make-only {
   background: #f4f6fa;
   cursor: pointer;
 }
+
+/* 部品ごとの出荷・請求(2026-11-27) */
+.ship-part-badge {
+  display: table;
+  margin-top: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #e3f0ff;
+  color: #1d4f8c;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.ship-cell {
+  font-size: 13px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.ship-cell .ship-undo {
+  margin-left: 4px;
+  padding: 0 6px;
+  font-size: 12px;
+}
+
+.dn-shipped-note {
+  color: var(--text-light);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* 書類画面の図番の行：品名が切れないよう、狭いときは数量から後ろを次の段へ(2026-11-27) */
+.dp-row { flex-wrap: wrap; }
+.dp-row .dp-no { width: auto; flex: 1 1 9em; max-width: 14em; }
+.dp-row .dp-name { flex: 3 1 16em; }
+
+/* 一覧の最終更新(2026-11-27) */
+.last-update {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--text-light);
+  white-space: nowrap;
+}
+
+/* 一覧の No の下に、現在の状態(未手配／手配済み)の印 */
+.state-pill {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.state-pill.state-todo { background: #fdecea; color: #b3261e; border: 1px solid #f3b8b2; }
+.state-pill.state-done { background: #e6f4ea; color: #1e7a3c; border: 1px solid #b7dfc3; }
+.state-pill.state-other { background: #eef1f5; color: var(--text-light); border: 1px solid var(--border); }
+
+/* 外注次加工が「あり」の案件：欄と納期の入力欄を黄色に */
+.order-table td.next-check-cell.is-next-on { background: #fff4c2; }
+.next-check-cell.is-next-on .next-due-input { background: #fff4c2; border-color: #e3c34d; }
