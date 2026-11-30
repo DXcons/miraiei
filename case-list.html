@@ -63,7 +63,7 @@
 <script src="js/firebase-config.js?v=20261014a"></script>
 <script src="js/common.js?v=20261110c"></script>
 <script src="js/pdf-store.js?v=20261014a"></script>
-<script src="js/case-store.js?v=20261112a"></script>
+<script src="js/case-store.js?v=20261130a"></script>
 <script src="js/order-store.js?v=20261127b"></script>
 <script>
   const params = new URLSearchParams(location.search);
@@ -91,13 +91,14 @@
     });
     return cases;
   }
-  document.title = `${groupKey} の一覧 | 未来栄 図面管理システム`;
+  document.title = `${groupLabel(groupKey)} の一覧 | 未来栄 図面管理システム`;
 
   // 品番の呼び方は客先ごと(ログイン後に客先一覧を読み込んでから決まる)
   let codeLabel = "品番";
   function applyCodeLabel() {
     codeLabel = caseCodeLabel(groupKey);
-    document.getElementById("pageTitle").textContent = `${groupKey} の過去の案件（${codeLabel}の一覧）`;
+    document.getElementById("pageTitle").textContent = `${groupLabel(groupKey)} の過去の案件（${codeLabel}の一覧）`;
+    document.title = `${groupLabel(groupKey)} の一覧 | 未来栄 図面管理システム`; // 客先の設定を読んだあとの正式名称で
     document.getElementById("keywordLabel").textContent = `検索する：${codeLabel}・品名・図面番号でしぼり込む`;
   }
   applyCodeLabel();
@@ -148,7 +149,7 @@
       area.innerHTML = `
         <div class="card empty-state">
           <div class="empty-icon">🗂️</div>
-          ${escapeHtml(groupKey)} の案件はまだありません。
+          ${escapeHtml(groupLabel(groupKey))} の案件はまだありません。
           <div style="margin-top:14px;"><a href="case-new.html" class="text-link">過去の案件を登録する ›</a></div>
           <div style="margin-top:8px;"><a href="${pdfLink}" class="text-link">保存したPDF図面から探す ›</a></div>
         </div>`;

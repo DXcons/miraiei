@@ -99,7 +99,7 @@
 <script src="js/firebase-config.js?v=20261014a"></script>
 <script src="js/common.js?v=20261110c"></script>
 <script src="js/pdf-store.js?v=20261014a"></script>
-<script src="js/case-store.js?v=20261112a"></script>
+<script src="js/case-store.js?v=20261130a"></script>
 <script>
   let PDF_DRAWINGS = [];
   let currentViewerId = null;
@@ -238,7 +238,7 @@
             <div class="result-info">
               <div class="r-title">${escapeHtml(d.productName)}</div>
               <div class="r-meta">
-                <span class="badge badge-customer">${escapeHtml(d.customer)}</span>
+                <span class="badge badge-customer">${escapeHtml(customerDisplayName(d.customer))}</span>
                 ${optionBadgesHtml(d)}
                 ${d.drawingNo ? `<span class="dot">${escapeHtml(caseCodeLabel(customerGroupOf(d.customer)))}：${escapeHtml(d.productCode || "-")}　図面番号：${escapeHtml(d.drawingNo)}</span>` : ""}
                 <span class="dot">図面作成日：${formatDrawingDate(d.drawingDate)}</span>
@@ -265,7 +265,7 @@
     currentViewerId = id;
     document.getElementById("viewerTitle").textContent = meta.productName;
     document.getElementById("viewerMeta").innerHTML = `
-      <span class="badge badge-customer">${escapeHtml(meta.customer)}</span>
+      <span class="badge badge-customer">${escapeHtml(customerDisplayName(meta.customer))}</span>
       ${optionBadgesHtml(meta)}
       <span>図面作成日：${formatDrawingDate(meta.drawingDate)}</span>
       <span>${escapeHtml(meta.fileName)}（${formatFileSize(meta.fileSize)}）</span>

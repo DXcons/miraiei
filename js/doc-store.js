@@ -36,7 +36,7 @@ const OWN_DESTINATIONS = [
 const PO_KINDS = { order: "注文書", material: "材料注文書" };
 
 // 材料注文書の宛先の候補(材料屋。2026-11-16 社長のリクエスト)
-const MATERIAL_VENDORS = ["カラヤ㈱", "㈱金太", "㈱伸栄商会", "北鋼シャーリング㈱"];
+const MATERIAL_VENDORS = ["カラヤ㈱", "㈱金太", "㈱伸榮商会", "北鋼シャーリング㈱"];
 
 /* ---------- 外注先 ---------- */
 

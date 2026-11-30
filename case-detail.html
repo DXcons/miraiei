@@ -421,9 +421,9 @@
 <script src="js/firebase-config.js?v=20261014a"></script>
 <script src="js/common.js?v=20261110c"></script>
 <script src="js/pdf-store.js?v=20261014a"></script>
-<script src="js/case-store.js?v=20261112a"></script>
+<script src="js/case-store.js?v=20261130a"></script>
 <script src="js/order-store.js?v=20261127b"></script>
-<script src="js/doc-store.js?v=20261118a"></script>
+<script src="js/doc-store.js?v=20261130a"></script>
 <script src="js/pdf-split.js?v=20261020a"></script>
 <script src="js/pdf-annotate.js?v=20261101a"></script>
 <script src="js/drawing-parts.js?v=20261112a"></script>
@@ -452,8 +452,8 @@
   document.getElementById("crumbCustomer").textContent = groupKey;
   document.getElementById("crumbCustomer").href = listHref;
   document.getElementById("crumbCode").textContent = code;
-  document.getElementById("pageTitle").textContent = `${groupKey}　${codeLabel} ${code}`;
-  document.title = `${code}（${groupKey}） | 未来栄 図面管理システム`;
+  document.getElementById("pageTitle").textContent = `${groupLabel(groupKey)}　${codeLabel} ${code}`;
+  document.title = `${code}（${groupLabel(groupKey)}） | 未来栄 図面管理システム`;
   document.getElementById("keyword").value = params.get("q") || "";
   document.getElementById("importLink").href = `case-import.html?customer=${encodeURIComponent(groupKey)}`;
 
@@ -483,7 +483,7 @@
       ? `<a href="home.html">ホーム</a> ＞ <a href="orders.html">進行中の案件を管理する</a> ＞
          <a href="orders.html?view=${view}">${view === "shipped" ? "出荷済み" : "出荷待ち"}</a> ＞ ${escapeHtml(code)}`
       : `<a href="home.html">ホーム</a> ＞ <a href="search-customer.html">過去の案件を管理する</a> ＞
-         <a href="${escapeHtml(listHref)}">${escapeHtml(groupKey)}</a> ＞ ${escapeHtml(code)}`;
+         <a href="${escapeHtml(listHref)}">${escapeHtml(groupLabel(groupKey))}</a> ＞ ${escapeHtml(code)}`;
   }
 
   function renderInfo() {
@@ -1560,7 +1560,7 @@
     openCaseViewer({
       title: `${r.productName}（図面番号 ${r.drawingNo}）`,
       metaHtml: `
-        <span class="badge badge-customer">${escapeHtml(r.customer)}</span>
+        <span class="badge badge-customer">${escapeHtml(customerDisplayName(r.customer))}</span>
         <span>${escapeHtml(codeLabel)}：${escapeHtml(r.productCode)}</span>
         <span>受注単価：${formatYen(r.orderUnitPrice)}</span>
         <span>外注単価：${formatYen(r.outsourceUnitPrice)}</span>
@@ -2058,7 +2058,8 @@
     const ok = await initPage();
     if (!ok) return;
     codeLabel = caseCodeLabel(groupKey);
-    document.getElementById("pageTitle").textContent = `${groupKey}　${codeLabel} ${code}`;
+    document.getElementById("pageTitle").textContent = `${groupLabel(groupKey)}　${codeLabel} ${code}`;
+    document.title = `${code}（${groupLabel(groupKey)}） | 未来栄 図面管理システム`; // 客先の設定を読んだあとの正式名称で
     try {
       const items = await fetchCaseItemsByGroup(groupKey);
       ROWS = sortRows(items.filter((d) => d.productCode === code));

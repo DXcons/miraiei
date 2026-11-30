@@ -63,7 +63,7 @@
 <script src="js/firebase-config.js?v=20261014a"></script>
 <script src="js/common.js?v=20261110c"></script>
 <script src="js/pdf-store.js?v=20261014a"></script>
-<script src="js/case-store.js?v=20261112a"></script>
+<script src="js/case-store.js?v=20261130a"></script>
 <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <script src="js/pdf-text-import.js?v=20261014a"></script>
@@ -201,7 +201,7 @@
     area.innerHTML = `
       <div class="card">
         <div class="case-summary">
-          <div class="case-summary-item"><span>客先</span><b>${escapeHtml(BUNDLE.customer)}</b></div>
+          <div class="case-summary-item"><span>客先</span><b>${escapeHtml(customerDisplayName(BUNDLE.customer))}</b></div>
           <div class="case-summary-item"><span>${escapeHtml(codeLabel)}</span><b>${escapeHtml(codes.join("、"))}</b></div>
           <div class="case-summary-item"><span>明細（図面）</span><b>${ITEMS.length}点</b></div>
           <div class="case-summary-item"><span>要確認</span><b>${checkCount}点</b></div>

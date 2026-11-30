@@ -348,10 +348,10 @@
 <script src="js/firebase-config.js?v=20261014a"></script>
 <script src="js/common.js?v=20261110c"></script>
 <script src="js/pdf-store.js?v=20261014a"></script>
-<script src="js/case-store.js?v=20261112a"></script>
+<script src="js/case-store.js?v=20261130a"></script>
 <script src="js/drawing-parts.js?v=20261112a"></script>
 <script src="js/order-store.js?v=20261127b"></script>
-<script src="js/doc-store.js?v=20261118a"></script>
+<script src="js/doc-store.js?v=20261130a"></script>
 <script src="js/pdf-split.js?v=20261020a"></script>
 <script src="js/pdf-annotate.js?v=20261101a"></script>
 <script>
@@ -613,7 +613,7 @@
     const previous = select.value;
     const names = Array.from(new Set(listBaseOrders().map(custKey))).sort((a, b) => a.localeCompare(b, "ja"));
     select.innerHTML = `<option value="">すべて</option>` +
-      names.map((n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("");
+      names.map((n) => `<option value="${escapeHtml(n)}">${escapeHtml(groupLabel(n))}</option>`).join("");
     if (names.includes(previous)) select.value = previous;
   }
 
@@ -863,7 +863,7 @@
         <td class="${late ? "due-late" : ""}">
           ${escapeHtml(formatDueDate(o.dueDate))}${late ? `<span class="late-mark">納期超過</span>` : ""}
         </td>
-        <td class="order-customer">${escapeHtml(o.customer)}</td>
+        <td class="order-customer">${escapeHtml(customerDisplayName(o.customer))}</td>
         <td class="order-product">${[escapeHtml(o.productName || ""), code].filter(Boolean).join(" ／ ") || `<span class="text-muted">—</span>`}${shipBadge}${lastActivityHtml(o)}</td>
         <td class="count-cell">${countCellHtml(o)}</td>
         <td class="make-cell">${makeCellHtml(o)}</td>
@@ -951,7 +951,7 @@
         <div class="ship-group">
           <div class="ship-group-head">
             <div>
-              <span class="ship-group-title">${escapeHtml(cust)}　${escapeHtml(monthLabel(month))}出荷分</span>
+              <span class="ship-group-title">${escapeHtml(groupLabel(cust))}　${escapeHtml(monthLabel(month))}出荷分</span>
               <span class="field-note">${rows.length}件${invoiced ? `（うち請求済み ${invoiced}件）` : ""}</span>
             </div>
             <button type="button" class="btn btn-primary btn-sm" data-invoice="${escapeHtml(key)}">🧾 請求書をつくる</button>
@@ -1021,8 +1021,8 @@
       renderOrders();
       toast(
         message ? message : fields.invoiceDate
-          ? `「${order.customer}」を「${status}」にしました（請求日：${formatOrderDate(fields.invoiceDate)}）`
-          : `「${order.customer}」を「${status}」にしました`
+          ? `「${customerDisplayName(order.customer)}」を「${status}」にしました（請求日：${formatOrderDate(fields.invoiceDate)}）`
+          : `「${customerDisplayName(order.customer)}」を「${status}」にしました`
       );
     } catch (err) {
       console.error("ステータスの変更に失敗しました", err);
@@ -1079,10 +1079,10 @@
       const order = orders.find((o) => o.id === shipBtn.dataset.ship);
       const part = order && partialShip(order);
       const msg = part
-        ? `「${order.customer}／${order.productName || order.caseCode || ""}」は ${part.total}種のうち ${part.shipped}種を出荷済みです。\n残りの ${part.total - part.shipped}種を今日の出荷にして、「出荷済み」に移しますか？\n（一部だけ出荷するときは、案件のページの「納品書をつくる」から）`
-        : `「${order ? order.customer : ""}／${order ? order.productName || order.caseCode || "" : ""}」を出荷完了にして、「出荷済み」に移しますか？`;
+        ? `「${customerDisplayName(order.customer)}／${order.productName || order.caseCode || ""}」は ${part.total}種のうち ${part.shipped}種を出荷済みです。\n残りの ${part.total - part.shipped}種を今日の出荷にして、「出荷済み」に移しますか？\n（一部だけ出荷するときは、案件のページの「納品書をつくる」から）`
+        : `「${order ? customerDisplayName(order.customer) : ""}／${order ? order.productName || order.caseCode || "" : ""}」を出荷完了にして、「出荷済み」に移しますか？`;
       if (order && confirm(msg)) {
-        changeStatus(order.id, "納品済み", `「${order.customer}」を「出荷済み」に移しました`, { shippedDate: todayText() });
+        changeStatus(order.id, "納品済み", `「${customerDisplayName(order.customer)}」を「出荷済み」に移しました`, { shippedDate: todayText() });
       }
       return;
     }
@@ -1379,6 +1379,8 @@
   function renderCustomerSelect(selected) {
     const select = document.getElementById("orderCustomer");
     const manual = document.getElementById("orderCustomerManual");
+    // 前に略称(DIDなど)で保存した客先は、正式名称(客先の設定の表示名)で選んだ状態にする
+    if (selected && !customerList.includes(selected) && customerGroupOf(selected) !== CASE_OTHER_GROUP) selected = customerDisplayName(selected);
     const inList = !selected || customerList.includes(selected);
     select.innerHTML =
       `<option value="">— 一覧から選択 —</option>` +
@@ -1743,7 +1745,7 @@
   async function removeOrder() {
     if (busy || !editingId) return;
     const order = orders.find((o) => o.id === editingId);
-    if (!confirm(`「${order.customer}」（納期 ${formatDueDate(order.dueDate)}）の取引を削除しますか？\nこの取引に保存した書類も一緒に削除されます（紐づけた図面は残ります）。\nこの操作は元に戻せません。`)) return;
+    if (!confirm(`「${customerDisplayName(order.customer)}」（納期 ${formatDueDate(order.dueDate)}）の取引を削除しますか？\nこの取引に保存した書類も一緒に削除されます（紐づけた図面は残ります）。\nこの操作は元に戻せません。`)) return;
     busy = true;
     try {
       await deleteOrder(editingId);
@@ -1820,7 +1822,7 @@
     docsOrderId = orderId;
     const order = currentDocsOrder();
     document.getElementById("docsTitle").textContent =
-      `書類 — ${order.customer}${order.productName ? "／" + order.productName : ""}`;
+      `書類 — ${customerDisplayName(order.customer)}${order.productName ? "／" + order.productName : ""}`;
     document.getElementById("docsUploadStatus").textContent = "";
     document.getElementById("docsList").innerHTML = `<div class="empty-state">読み込んでいます…</div>`;
     document.getElementById("docsModal").classList.add("open");
@@ -1982,7 +1984,7 @@
     const order = currentDocsOrder();
     document.getElementById("pickerSearch").value = "";
     document.getElementById("pickerSameCustomer").checked = true;
-    document.getElementById("pickerSameCustomerLabel").textContent = `「${order.customer}」の図面だけ`;
+    document.getElementById("pickerSameCustomerLabel").textContent = `「${customerDisplayName(order.customer)}」の図面だけ`;
     document.getElementById("pickerList").innerHTML = `<div class="empty-state">図面を読み込んでいます…</div>`;
     document.getElementById("pickerModal").classList.add("open");
     await ensureDrawings(true); // 別の画面で図面が追加されているかもしれないので読み直す
@@ -2010,7 +2012,7 @@
             <input type="checkbox" data-pick-drawing="${d.id}" ${linked.has(d.id) ? "checked disabled" : pickerSelected.has(d.id) ? "checked" : ""}>
             <span class="picker-row-main">
               <b>${escapeHtml(d.productName || d.fileName)}</b>
-              <small>${escapeHtml(d.customer)}・図面作成日 ${formatDrawingDate(d.drawingDate)}・${escapeHtml(d.fileName)}${linked.has(d.id) ? "・紐づけ済み" : ""}</small>
+              <small>${escapeHtml(customerDisplayName(d.customer))}・図面作成日 ${formatDrawingDate(d.drawingDate)}・${escapeHtml(d.fileName)}${linked.has(d.id) ? "・紐づけ済み" : ""}</small>
             </span>
           </label>`).join("")
       : `<div class="empty-state">${sameCustomer
@@ -2267,9 +2269,10 @@
     buildDocTypeChoices();
     const ok = await initPage();
     if (!ok) return;
-    // 客先の選択肢：案件の客先グループ(CAM'S・伸栄・DID)を先頭に、登録済みの客先一覧を続ける
-    const groups = CASE_CUSTOMER_GROUPS.filter((g) => g.key !== CASE_OTHER_GROUP).map((g) => g.key);
-    const saved = (await loadCustomerList()).list.filter((n) => !groups.includes(customerGroupOf(n)));
+    // 客先の選択肢：客先の設定の表示名(売上表の正式名称)を先頭に、登録済みの客先一覧を続ける
+    const groupKeys = CASE_CUSTOMER_GROUPS.filter((g) => g.key !== CASE_OTHER_GROUP).map((g) => g.key);
+    const groups = groupKeys.map(groupLabel);
+    const saved = (await loadCustomerList()).list.filter((n) => !groupKeys.includes(customerGroupOf(n)));
     customerList = [...groups, ...saved];
     // 注文詳細の「送り先」の候補：登録済みの外注先
     document.getElementById("vendorList").innerHTML =

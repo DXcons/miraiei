@@ -125,6 +125,19 @@ function customerGroupOf(customerName) {
   return hit ? hit.key : CASE_OTHER_GROUP;
 }
 
+/* ---------- 画面・書類に出す客先名(2026-11-30 正式名称に統一) ----------
+   保存してある客先名は「DID」「伸栄」などの略称のこともある(案件のURL・書類の結びつけに使うので書き換えない)。
+   画面に出すときは、客先の設定(partners.html)の表示名＝売上表の正式名称にそろえる。 */
+function groupLabel(groupKey) {
+  const g = CASE_CUSTOMER_GROUPS.find((x) => x.key === groupKey);
+  return g ? g.label || g.key : groupKey || "";
+}
+
+function customerDisplayName(customerName) {
+  const g = customerGroupOf(customerName);
+  return g === CASE_OTHER_GROUP ? (customerName || "") : groupLabel(g);
+}
+
 /* ---------- 表示用ヘルパー ---------- */
 
 function formatYen(value) {
