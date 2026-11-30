@@ -13,6 +13,7 @@
   .pt-section { margin-bottom: 28px; }
   .pt-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; align-items: center; }
   .pt-note { color: #555; font-size: 0.9em; line-height: 1.7; }
+  .pt-table input.pt-locked { background: #f0f2f5; color: #6b7684; border-color: #e1e5ea; cursor: not-allowed; }
 </style>
 </head>
 <body>
@@ -42,13 +43,14 @@
     <h2>客先</h2>
     <p class="pt-note">
       「過去の案件」「進行中の案件」の最初に出る客先のカードになります。<br>
-      <b>表示名</b>は、すでに登録した案件の客先名と同じ綴りにしてください（違うと「その他」に入ります）。
-      別名は、書類によって表記がゆれる場合に「,」で区切って書きます。
+      <b>正式名</b>が、画面の客先名・客先のカード・納品書と請求書の宛名に出ます。社名を直すときは、ここを直してください。<br>
+      <b>呼び名</b>は、案件・注文書・書類を客先に結びつけるための内部の名前です。登録した後は変えられません（変えると、今までの案件とのつながりが切れるため）。新しく追加するときは、空欄なら正式名と同じになります。<br>
+      別名は、書類によって表記がゆれる場合や、案件の客先名を略して入れた場合に「,」で区切って書きます。
     </p>
     <table class="pt-table">
       <thead><tr>
-        <th>表示名（カードの名前）</th><th>補足（会社名など）</th><th>納品書の宛名（正式名）</th>
-        <th>品番の呼び方</th><th>別名（,区切り）</th><th></th>
+        <th>正式名（画面・納品書・請求書に出る名前）</th><th>補足</th>
+        <th>品番の呼び方</th><th>別名（,区切り）</th><th>呼び名（変更不可）</th><th></th>
       </tr></thead>
       <tbody id="customerRows"></tbody>
     </table>
@@ -94,14 +96,18 @@
     return `<input type="text" class="${cls}" value="${escapeHtml(value || "")}" placeholder="${escapeHtml(placeholder || "")}" autocomplete="off">`;
   }
 
+  // 呼び名(key)は案件・注文書(groupKey)・書類(orderId)の結びつけに使うので、登録済みの客先では書き換えさせない(2026-11-30)
   function customerRow(c) {
     const code = PT_CODE_LABELS.includes(c.codeLabel) ? c.codeLabel : "品番";
+    const keyCell = c.key
+      ? `<input type="text" class="c-key pt-locked" value="${escapeHtml(c.key)}" readonly tabindex="-1" title="登録済みの呼び名は変えられません（今までの案件とのつながりが切れるため）">`
+      : ptInput("c-key", "", "空欄なら正式名と同じ");
     return `<tr>
-      <td>${ptInput("c-key", c.key)}</td>
+      <td>${ptInput("c-formal", c.formalName || c.key, "例：㈱○○工業")}</td>
       <td>${ptInput("c-sub", c.sub)}</td>
-      <td>${ptInput("c-formal", c.formalName)}</td>
       <td><select class="c-code">${PT_CODE_LABELS.map((l) => `<option${l === code ? " selected" : ""}>${l}</option>`).join("")}</select></td>
       <td>${ptInput("c-aliases", (c.aliases || []).filter((a) => a !== c.key).join(", "))}</td>
+      <td>${keyCell}</td>
       <td><button type="button" class="btn btn-ghost btn-sm" data-del>削除</button></td>
     </tr>`;
   }
@@ -123,11 +129,15 @@
 
   function collect() {
     const val = (tr, cls) => tr.querySelector("." + cls).value;
-    const customers = Array.from(document.querySelectorAll("#customerRows tr")).map((tr) => ({
-      key: val(tr, "c-key"), label: val(tr, "c-key"), sub: val(tr, "c-sub"), formalName: val(tr, "c-formal"),
-      codeLabel: val(tr, "c-code"),
-      aliases: val(tr, "c-aliases").split(/[,、，]/),
-    }));
+    const customers = Array.from(document.querySelectorAll("#customerRows tr")).map((tr) => {
+      const formal = val(tr, "c-formal").trim();
+      const key = val(tr, "c-key").trim() || formal;
+      return {
+        key, label: formal || key, sub: val(tr, "c-sub"), formalName: formal || key,
+        codeLabel: val(tr, "c-code"),
+        aliases: val(tr, "c-aliases").split(/[,、，]/),
+      };
+    });
     const vendors = Array.from(document.querySelectorAll("#vendorRows tr")).map((tr) => ({
       name: val(tr, "v-name"), short: val(tr, "v-short"), tel: val(tr, "v-tel"), address: val(tr, "v-address"),
     }));
@@ -149,7 +159,8 @@
     const status = document.getElementById("saveStatus");
     const p = collect();
     const keys = p.customers.map((c) => c.key);
-    if (new Set(keys).size !== keys.length) return toast("同じ表示名の客先があります。");
+    if (keys.some((k) => !k)) return toast("正式名が空の客先があります。");
+    if (new Set(keys).size !== keys.length) return toast("同じ呼び名（または正式名）の客先があります。");
     status.textContent = "保存しています…";
     try {
       await savePartners(p);
