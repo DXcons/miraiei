@@ -3883,3 +3883,32 @@ body:not(.make-mode) .make-only {
 /* 外注次加工が「あり」の案件：欄と納期の入力欄を黄色に */
 .order-table td.next-check-cell.is-next-on { background: #fff4c2; }
 .next-check-cell.is-next-on .next-due-input { background: #fff4c2; border-color: #e3c34d; }
+
+/* ホームの準備中のカード(押せない・グレー)(2026-11-30 売上表) */
+.choice-card.is-disabled {
+  position: relative;
+  cursor: not-allowed;
+  background: #f1f3f6;
+  border-color: var(--border);
+  box-shadow: none;
+  opacity: 0.75;
+}
+.choice-card.is-disabled:hover {
+  transform: none;
+  box-shadow: none;
+  border-color: var(--border);
+}
+.choice-card.is-disabled .choice-icon { background: #e3e7ed; filter: grayscale(1); }
+.choice-card.is-disabled h2 { color: var(--text-light); }
+.choice-card.is-disabled .choice-points { background: #e9ecf1; }
+.soon-badge {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #6b7684;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+}
