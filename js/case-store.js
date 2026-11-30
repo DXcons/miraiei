@@ -62,7 +62,7 @@ function applyPartners(partners) {
   const p = normalizePartners(partners);
   CASE_CUSTOMER_GROUPS.length = 0;
   p.customers.forEach((c) => CASE_CUSTOMER_GROUPS.push({
-    key: c.key, label: c.label, sub: c.sub, codeLabel: c.codeLabel,
+    key: c.key, label: c.label, sub: c.sub, codeLabel: c.codeLabel, formalName: c.formalName,
     aliases: Array.from(new Set([c.key, c.label, ...c.aliases])),
   }));
   CASE_CUSTOMER_GROUPS.push(CASE_OTHER_INFO);
@@ -129,8 +129,9 @@ function customerGroupOf(customerName) {
    保存してある客先名は「DID」「伸栄」などの略称のこともある(案件のURL・書類の結びつけに使うので書き換えない)。
    画面に出すときは、客先の設定(partners.html)の表示名＝売上表の正式名称にそろえる。 */
 function groupLabel(groupKey) {
+  // 客先・外注先の編集(partners.html)で直せるのは「正式名」なので、それを優先する(表示名 label は保存時にキーになる)
   const g = CASE_CUSTOMER_GROUPS.find((x) => x.key === groupKey);
-  return g ? g.label || g.key : groupKey || "";
+  return g ? g.formalName || g.label || g.key : groupKey || "";
 }
 
 function customerDisplayName(customerName) {

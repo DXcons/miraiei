@@ -50,7 +50,7 @@
 <script src="js/firebase-config.js?v=20261014a"></script>
 <script src="js/common.js?v=20261110c"></script>
 <script src="js/pdf-store.js?v=20261014a"></script>
-<script src="js/case-store.js?v=20261130a"></script>
+<script src="js/case-store.js?v=20261130b"></script>
 <script src="js/order-store.js?v=20261127b"></script>
 <script>
   function renderCards(counts) {
@@ -60,7 +60,7 @@
       return `
         <a class="choice-card" href="case-list.html?customer=${encodeURIComponent(g.key)}">
           <div class="choice-icon">${g.key === CASE_OTHER_GROUP ? "📁" : "🏭"}</div>
-          <h2>${escapeHtml(g.label)}${g.sub ? `<small class="choice-sub">${escapeHtml(g.sub)}</small>` : ""}</h2>
+          <h2>${escapeHtml(groupLabel(g.key))}${g.sub ? `<small class="choice-sub">${escapeHtml(g.sub)}</small>` : ""}</h2>
           <p>${escapeHtml(sub)}</p>
         </a>`;
     }).join("");
