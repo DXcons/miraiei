@@ -1215,7 +1215,7 @@
     invOrders = invoiceGroupOrders(key);
     if (invOrders.length === 0) return;
     const group = customerGroupOf(invOrders[0].customer);
-    document.getElementById("invTitle").textContent = `請求書をつくる — ${cust}　${monthLabel(month)}出荷分`;
+    document.getElementById("invTitle").textContent = `請求書をつくる — ${groupLabel(cust)}　${monthLabel(month)}出荷分`;
     document.getElementById("invCustomer").value = CUSTOMER_FORMAL_NAMES[group] || invOrders[0].customer || "";
     document.getElementById("invIssueDate").value = todayText();
     document.getElementById("invNo").value = "";
