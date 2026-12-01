@@ -541,3 +541,65 @@ async function unlinkOrderDrawing(orderId, drawingId) {
     drawingIds: firebase.firestore.FieldValue.arrayRemove(drawingId),
   });
 }
+
+/* ---------- 売上表の区分(製造1・製造2・卸売)(2026-12-02 ユーザー決定) ----------
+   卸売 = 自社で加工せず外注だけするもの(部品の「工場／外注」が外注。部品に指定が無ければ案件の区分が「外注のみ」)
+   製造2 = ローラーの売上(福井鉄工㈱・茅原ベルト㈱の注文で、品名に「ローラー」「ローラ」「ROLLER」を含むもの)
+   製造1 = それ以外の自社加工
+   部品(caseItems)・行の無い案件(orders)の salesCategory に手で入れた区分があれば、そちらを使う。
+   SHAFTMACHINE売上 = 計 − 卸売(= 製造1 + 製造2)。集計する月は請求書を発行した月。 */
+const SALES_CATEGORIES = ["製造1", "製造2", "卸売"];
+const ROLLER_CUSTOMERS = ["福井鉄工㈱", "茅原ベルト㈱"];
+
+function isRollerName(name) {
+  return /ローラー|ローラ|ROLLER/i.test(String(name || ""));
+}
+
+function isRollerCustomer(customerName) {
+  const n = normalizeCustomerName(customerDisplayName(customerName));
+  return ROLLER_CUSTOMERS.some((c) => normalizeCustomerName(c) === n);
+}
+
+// 自動で決まる区分。row は部品(行の無い案件なら null)
+function autoSalesCategory(row, order) {
+  const makeBy = row && (row.makeBy === "工場" || row.makeBy === "外注") ? row.makeBy : "";
+  const outsource = makeBy ? makeBy === "外注" : !!(order && order.makeType === "外注");
+  if (outsource) return "卸売";
+  const customer = (row && row.customer) || (order && order.customer) || "";
+  const name = row ? row.productName : order && order.productName;
+  if (isRollerCustomer(customer) && isRollerName(name)) return "製造2";
+  return "製造1";
+}
+
+function salesCategoryOf(row, order) {
+  const manual = row ? row.salesCategory : order && order.salesCategory;
+  return SALES_CATEGORIES.includes(manual) ? manual : autoSalesCategory(row, order);
+}
+
+/* 売上表のもとになる明細。請求した部品1つ(行の無い案件は案件1つ)が1件。
+   金額は請求書に載せた金額(invoicedAmount。以前の請求は 受注単価×数量、行の無い案件は案件の金額)。
+   請求日が分からないもの(以前に請求済みにした案件で請求日が空)は入れない。 */
+function salesEntries(orders, allRows) {
+  const out = [];
+  (orders || []).forEach((o) => {
+    const group = customerGroupOf(o.customer);
+    const rows = orderItemRows(o, allRows);
+    if (rows.length) {
+      rows.forEach((r) => {
+        const d = itemInvoiceDate(r, o);
+        if (!d || d === "-") return;
+        const qty = typeof r.invoicedQty === "number" ? r.invoicedQty : Number(r.qty) || 0;
+        const amount = typeof r.invoicedAmount === "number" ? r.invoicedAmount : qty * (Number(r.orderUnitPrice) || 0);
+        out.push({ month: d.slice(0, 7), date: d, group, order: o, row: r, qty, amount,
+          category: salesCategoryOf(r, o), auto: autoSalesCategory(r, o),
+          name: `${r.drawingNo || ""}　${r.productName || ""}`.trim() });
+      });
+    } else if ((o.status === "請求済み" || o.status === "入金済み") && o.invoiceDate) {
+      const amount = typeof o.invoicedAmount === "number" ? o.invoicedAmount : Number(o.amount) || 0;
+      out.push({ month: o.invoiceDate.slice(0, 7), date: o.invoiceDate, group, order: o, row: null, qty: 0, amount,
+        category: salesCategoryOf(null, o), auto: autoSalesCategory(null, o),
+        name: o.productName || o.caseCode || "（品名なし）" });
+    }
+  });
+  return out;
+}

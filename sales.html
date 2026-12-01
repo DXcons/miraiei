@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>売上表 | 未来栄 図面管理システム</title>
+<link rel="stylesheet" href="css/style.css?v=20261202a">
+<style>
+  /* 売上表(社長からのリクエスト/売上表.xls と同じ並び) */
+  .sales-controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+  .sales-controls .field { margin: 0; }
+  .sales-controls select { min-width: 140px; }
+  .sales-wrap { overflow-x: auto; }
+  table.sales { border-collapse: collapse; font-size: 13.5px; white-space: nowrap; min-width: 100%; }
+  table.sales th, table.sales td { border: 1px solid #d5dae2; padding: 3px 7px; }
+  table.sales thead th { background: #eef1f6; position: sticky; top: 0; }
+  table.sales td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  table.sales td.cust { font-weight: 700; background: #fafbfd; vertical-align: top; max-width: 13em; white-space: normal; }
+  table.sales td.cat { color: var(--text-light); }
+  table.sales tr.is-total td { background: #f6f8fb; font-weight: 700; }
+  table.sales tr.is-total td.cat { color: var(--text); }
+  table.sales tr.group-start td { border-top: 2px solid #9aa4b4; }
+  table.sales tr.sum-start td { border-top: 3px double #6b7684; }
+  table.sales td.sum-col { background: #f3f5f9; font-weight: 700; }
+  table.sales td.cell-link { cursor: pointer; }
+  table.sales td.cell-link:hover { background: #fff1e6; outline: 1px solid var(--accent); }
+  table.sales td.is-picked { background: #ffe3cc !important; }
+  table.sales tr.shaft td { background: #eef6ee; font-weight: 700; }
+  table.sales tr.count td { background: #fbfbf4; }
+  .sales-note { font-size: 14px; color: var(--text-light); line-height: 1.7; margin: 8px 0 0; }
+  .detail-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  table.sales-detail { width: 100%; border-collapse: collapse; font-size: 14px; }
+  table.sales-detail th, table.sales-detail td { border-bottom: 1px solid var(--border); padding: 6px 8px; text-align: left; }
+  table.sales-detail td.num { text-align: right; }
+  table.sales-detail select { font: inherit; font-size: 14px; padding: 2px 4px; }
+  table.sales-detail select.is-manual { border-color: var(--accent); font-weight: 700; }
+  @media print {
+    .app-header, .breadcrumb, .sales-controls, #detailArea, .mock-footer, .page-sub, .sales-note { display: none !important; }
+    .page { padding: 0; max-width: none; }
+    table.sales { font-size: 9px; }
+    table.sales th, table.sales td { padding: 1px 4px; }
+    .card { box-shadow: none; border: none; padding: 0; }
+    @page { size: A4 landscape; margin: 8mm; }
+  }
+</style>
+</head>
+<body>
+
+<header class="app-header">
+  <div class="brand">
+    <div class="logo-mark">未</div>
+    <div>
+      未来栄株式会社
+      <small>図面管理システム</small>
+    </div>
+  </div>
+  <nav>
+    <div class="user-chip">
+      <span id="userNameLabel">ゲスト</span>
+      <a href="#" onclick="logout(); return false;">ログアウト</a>
+    </div>
+  </nav>
+</header>
+
+<main class="page">
+  <div class="breadcrumb"><a href="home.html">ホーム</a> ＞ 売上表</div>
+  <h1 class="page-title" id="pageTitle">売上表</h1>
+  <p class="page-sub">請求書を発行した月で、客先ごとの売上（製造1・製造2・卸売）と生産数（部品の数）を集計します。金額は税抜です。</p>
+
+  <div class="card">
+    <div class="sales-controls">
+      <div class="field">
+        <label for="yearSelect">年</label>
+        <select id="yearSelect"></select>
+      </div>
+      <button type="button" class="btn btn-secondary btn-sm" id="csvBtn" title="Excelで開けるファイル(CSV)で保存します">⬇ Excelで開くファイルに保存</button>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="window.print()">🖨 印刷</button>
+    </div>
+    <p class="sales-note">
+      数字を押すと、その中身（どの案件・部品の売上か）が下に出ます。区分（製造1・製造2・卸売）は、そこで選び直せます。<br>
+      区分の決まり：<b>卸売</b>＝自社で加工せず外注だけするもの（部品の「工場／外注」が外注）／<b>製造2</b>＝福井鉄工㈱・茅原ベルト㈱の注文で、品名に「ローラー」を含むもの／<b>製造1</b>＝それ以外。<b>SHAFTMACHINE売上</b>＝計 − 卸売。<br>
+      アプリで請求書を作る前の月は空欄です（それまでの数字は今までのExcelをお使いください）。
+    </p>
+  </div>
+
+  <div class="card" style="padding:12px;">
+    <div class="sales-wrap" id="salesArea"><div class="empty-state">読み込んでいます…</div></div>
+  </div>
+
+  <div class="card" id="detailArea" hidden></div>
+</main>
+
+<footer class="mock-footer">未来栄株式会社 図面管理システム — © 2026</footer>
+
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script src="js/firebase-config.js?v=20261014a"></script>
+<script src="js/common.js?v=20261110c"></script>
+<script src="js/pdf-store.js?v=20261014a"></script>
+<script src="js/case-store.js?v=20261130b"></script>
+<script src="js/order-store.js?v=20261202a"></script>
+<script>
+  let ORDERS = [];
+  let ROWS = [];
+  let ENTRIES = [];
+  let picked = null; // { group, month, cat }  month は "2026-11" か "all"、cat は "計"・"製造1" など
+
+  const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
+  const CATS = ["計", ...SALES_CATEGORIES];
+  const yen = (n) => (Number(n) || 0).toLocaleString("ja-JP");
+
+  function year() {
+    return document.getElementById("yearSelect").value;
+  }
+
+  // 売上表の客先の並び：客先の設定の順(売上表の順)。どこにも入らない客先は「その他」
+  function groupOrder() {
+    const keys = CASE_CUSTOMER_GROUPS.filter((g) => g.key !== CASE_OTHER_GROUP).map((g) => g.key);
+    return [...keys, CASE_OTHER_GROUP];
+  }
+
+  function entriesOfYear() {
+    return ENTRIES.filter((e) => e.month.startsWith(year() + "-"));
+  }
+
+  function sumOf(list, { group, month, cat, field = "amount" }) {
+    return list.filter((e) =>
+      (group === undefined || e.group === group) &&
+      (month === undefined || month === "all" || e.month === month) &&
+      (cat === undefined || cat === "計" || e.category === cat))
+      .reduce((t, e) => t + (Number(e[field]) || 0), 0);
+  }
+
+  const monthKey = (m) => `${year()}-${String(m).padStart(2, "0")}`;
+
+  // 表のデータ(画面とCSVで共通)。rows: [{ label, cat, values[12], total, kind, group }]
+  function tableData() {
+    const list = entriesOfYear();
+    const rows = [];
+    const line = (label, cat, fn, kind, group) => {
+      const values = MONTHS.map((m) => fn(monthKey(m)));
+      rows.push({ label, cat, values, total: values.reduce((a, b) => a + b, 0), kind, group });
+    };
+    groupOrder().forEach((g) => {
+      CATS.forEach((cat, i) => line(i === 0 ? groupLabel(g) : "", cat, (mk) => sumOf(list, { group: g, month: mk, cat }), i === 0 ? "group-total" : "group", g));
+    });
+    CATS.forEach((cat, i) => line(i === 0 ? "合計" : "", cat, (mk) => sumOf(list, { month: mk, cat }), i === 0 ? "sum-total" : "sum"));
+    line("SHAFTMACHINE売上", "", (mk) => sumOf(list, { month: mk }) - sumOf(list, { month: mk, cat: "卸売" }), "shaft");
+    line("製造1　生産数", "", (mk) => sumOf(list, { month: mk, cat: "製造1", field: "qty" }), "count");
+    line("製造2　生産数", "", (mk) => sumOf(list, { month: mk, cat: "製造2", field: "qty" }), "count");
+    line("合計", "", (mk) => sumOf(list, { month: mk, cat: "製造1", field: "qty" }) + sumOf(list, { month: mk, cat: "製造2", field: "qty" }), "count");
+    return rows;
+  }
+
+  function render() {
+    const rows = tableData();
+    document.getElementById("pageTitle").textContent = `売上表　${year()}年`;
+    const cell = (r, v, monthIdx) => {
+      const isSub = r.kind === "group" || r.kind === "sum";
+      const text = isSub && !v ? "" : yen(v);
+      // 客先・合計の金額は押すと中身を出す
+      const clickable = v && (r.kind === "group" || r.kind === "group-total" || r.kind === "sum" || r.kind === "sum-total");
+      const month = monthIdx === null ? "all" : monthKey(monthIdx + 1);
+      const group = r.kind.startsWith("sum") ? "" : r.group;
+      const isPicked = picked && picked.month === month && picked.cat === r.cat && (picked.group || "") === (group || "");
+      return `<td class="num ${monthIdx === null ? "sum-col" : ""} ${clickable ? "cell-link" : ""} ${isPicked ? "is-picked" : ""}"
+        ${clickable ? `data-group="${escapeHtml(group || "")}" data-month="${month}" data-cat="${escapeHtml(r.cat)}"` : ""}>${text}</td>`;
+    };
+    document.getElementById("salesArea").innerHTML = `
+      <table class="sales">
+        <thead><tr><th>客先</th><th></th>${MONTHS.map((m) => `<th>${m}月</th>`).join("")}<th>合計</th></tr></thead>
+        <tbody>${rows.map((r) => {
+          const cls = [r.kind === "group-total" ? "is-total group-start" : "", r.kind === "sum-total" ? "is-total sum-start" : "",
+            r.kind === "shaft" ? "shaft sum-start" : "", r.kind === "count" ? "count" : ""].join(" ");
+          const head = r.kind === "group-total" || r.kind === "sum-total"
+            ? `<td class="cust" rowspan="${CATS.length}">${escapeHtml(r.label)}</td>`
+            : r.kind === "group" || r.kind === "sum" ? "" : `<td class="cust" colspan="1">${escapeHtml(r.label)}</td>`;
+          const catCell = r.kind === "shaft" || r.kind === "count" ? `<td class="cat"></td>` : `<td class="cat">${escapeHtml(r.cat)}</td>`;
+          return `<tr class="${cls}">${head}${catCell}${r.values.map((v, i) => cell(r, v, i)).join("")}${cell(r, r.total, null)}</tr>`;
+        }).join("")}</tbody>
+      </table>`;
+    renderDetail();
+  }
+
+  /* ---------- 中身(明細)：区分を選び直せる ---------- */
+  function renderDetail() {
+    const area = document.getElementById("detailArea");
+    if (!picked) { area.hidden = true; return; }
+    const list = entriesOfYear().filter((e) =>
+      (!picked.group || e.group === picked.group) &&
+      (picked.month === "all" || e.month === picked.month) &&
+      (picked.cat === "計" || e.category === picked.cat))
+      .sort((a, b) => a.date.localeCompare(b.date));
+    const monthText = picked.month === "all" ? `${year()}年` : `${year()}年${Number(picked.month.slice(5))}月`;
+    const who = picked.group ? groupLabel(picked.group) : "全部の客先";
+    area.hidden = false;
+    area.innerHTML = `
+      <div class="detail-head">
+        <h2 class="section-title">${escapeHtml(who)}　${monthText}　${escapeHtml(picked.cat)}　${list.length}件</h2>
+        <button type="button" class="btn btn-ghost btn-sm" id="detailClose">閉じる</button>
+      </div>
+      <p class="sales-note">区分を選び直すと、すぐ保存して表に反映します。「自動」に戻すと、決まりどおりの区分になります。</p>
+      <div class="table-wrap"><table class="sales-detail">
+        <thead><tr><th>請求日</th><th>客先</th><th>品番</th><th>名称</th><th class="num">数量</th><th class="num">金額</th><th>区分</th></tr></thead>
+        <tbody>${list.map((e, i) => {
+          const manual = e.row ? e.row.salesCategory : e.order.salesCategory;
+          const isManual = SALES_CATEGORIES.includes(manual);
+          const url = e.order.caseCode ? caseDetailUrl(e.group === CASE_OTHER_GROUP ? customerGroupOf(e.order.customer) : e.group, e.order.caseCode) : "";
+          return `<tr>
+            <td>${escapeHtml(formatOrderDate(e.date))}</td>
+            <td>${escapeHtml(customerDisplayName(e.order.customer))}</td>
+            <td>${url ? `<a class="text-link" href="${escapeHtml(url)}">${escapeHtml(e.order.caseCode)}</a>` : escapeHtml(e.order.caseCode || "")}</td>
+            <td>${escapeHtml(e.name)}${e.row ? "" : `<span class="text-muted">（部品の行が無い案件）</span>`}</td>
+            <td class="num">${e.row ? yen(e.qty) : "-"}</td>
+            <td class="num">¥${yen(e.amount)}</td>
+            <td><select data-entry="${i}" class="${isManual ? "is-manual" : ""}" title="${isManual ? "手で選んだ区分です" : "決まりどおりの区分です"}">
+              <option value="" ${isManual ? "" : "selected"}>自動（${e.auto}）</option>
+              ${SALES_CATEGORIES.map((c) => `<option value="${c}" ${isManual && manual === c ? "selected" : ""}>${c}</option>`).join("")}
+            </select></td>
+          </tr>`;
+        }).join("") || `<tr><td colspan="7" class="text-muted">ありません。</td></tr>`}</tbody>
+      </table></div>`;
+    document.getElementById("detailClose").addEventListener("click", () => { picked = null; render(); });
+    area.querySelectorAll("[data-entry]").forEach((sel) => sel.addEventListener("change", () => changeCategory(list[Number(sel.dataset.entry)], sel.value)));
+  }
+
+  async function changeCategory(e, value) {
+    try {
+      if (e.row) {
+        await updateCaseItem(e.row.id, { salesCategory: value });
+        e.row.salesCategory = value;
+      } else {
+        const data = await updateOrder(e.order.id, { salesCategory: value });
+        Object.assign(e.order, { salesCategory: value, updatedAtText: data.updatedAtText });
+      }
+      ENTRIES = salesEntries(ORDERS, ROWS);
+      render();
+      toast(value ? `区分を「${value}」にしました` : "区分を自動に戻しました");
+    } catch (err) {
+      console.error("区分を保存できませんでした", err);
+      toast("区分を保存できませんでした。");
+    }
+  }
+
+  document.getElementById("salesArea").addEventListener("click", (ev) => {
+    const td = ev.target.closest("td.cell-link");
+    if (!td) return;
+    picked = { group: td.dataset.group, month: td.dataset.month, cat: td.dataset.cat };
+    render();
+    document.getElementById("detailArea").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+
+  /* ---------- Excelで開くファイル(CSV) ---------- */
+  document.getElementById("csvBtn").addEventListener("click", () => {
+    const q = (v) => `"${String(v).replace(/"/g, '""')}"`;
+    const lines = [[`${year()}年`, "", ...MONTHS.map((m) => `${m}月`), "合計"].map(q).join(",")];
+    let current = "";
+    tableData().forEach((r) => {
+      if (r.label) current = r.label;
+      const label = r.kind === "group" || r.kind === "sum" ? "" : current;
+      lines.push([label, r.cat, ...r.values, r.total].map(q).join(","));
+    });
+    const blob = new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `売上表_${year()}年.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+
+  document.getElementById("yearSelect").addEventListener("change", () => { picked = null; render(); });
+
+  (async () => {
+    const ok = await initPage();
+    if (!ok) return;
+    try {
+      [ORDERS, ROWS] = await Promise.all([fetchOrders(), fetchCaseItems()]);
+    } catch (err) {
+      console.error("データを読み込めませんでした", err);
+      document.getElementById("salesArea").innerHTML = `<div class="empty-state">データを読み込めませんでした。再読み込みしてください。</div>`;
+      return;
+    }
+    ENTRIES = salesEntries(ORDERS, ROWS);
+    const thisYear = String(new Date().getFullYear());
+    const years = Array.from(new Set([thisYear, ...ENTRIES.map((e) => e.month.slice(0, 4))])).sort().reverse();
+    document.getElementById("yearSelect").innerHTML = years.map((y) => `<option value="${y}">${y}年</option>`).join("");
+    document.getElementById("yearSelect").value = thisYear;
+    render();
+  })();
+</script>
+
+</body>
+</html>

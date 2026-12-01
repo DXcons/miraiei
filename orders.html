@@ -350,7 +350,7 @@
 <script src="js/pdf-store.js?v=20261014a"></script>
 <script src="js/case-store.js?v=20261130b"></script>
 <script src="js/drawing-parts.js?v=20261112a"></script>
-<script src="js/order-store.js?v=20261127b"></script>
+<script src="js/order-store.js?v=20261202a"></script>
 <script src="js/doc-store.js?v=20261130a"></script>
 <script src="js/pdf-split.js?v=20261020a"></script>
 <script src="js/pdf-annotate.js?v=20261101a"></script>
@@ -1323,7 +1323,9 @@
         const row = (invCaseItems || []).find((r) => r.id === l.rowId);
         const order = orders.find((o) => o.id === l.orderId);
         if (!row || (order && isItemInvoiced(row, order))) continue; // 請求済みの部品はそのまま
-        const f = { invoicedDate: issueDate, invoiceNo };
+        // 売上表に使うので、請求書に載せた数量・金額も残す
+        const qty = Number(l.qty) || 0;
+        const f = { invoicedDate: issueDate, invoiceNo, invoicedQty: qty, invoicedAmount: qty * (Number(l.unitPrice) || 0) };
         await updateCaseItem(row.id, f);
         Object.assign(row, f);
       }
@@ -1333,6 +1335,9 @@
         const rows = orderItemRows(order, invCaseItems || []);
         if (rows.length && rows.some((r) => !isItemInvoiced(r, order))) continue; // まだ請求していない部品がある
         const fields = { status: "請求済み", invoiceDate: issueDate };
+        // 行の無い案件は、請求書に載せた金額を売上表のために残す
+        const single = lines.find((l) => l.orderId === id && !l.rowId);
+        if (single) fields.invoicedAmount = (Number(single.qty) || 0) * (Number(single.unitPrice) || 0);
         const data = await updateOrder(id, fields);
         Object.assign(order, fields, { updatedAtText: data.updatedAtText });
       }

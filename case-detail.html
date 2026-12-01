@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>案件 | 未来栄 図面管理システム</title>
-<link rel="stylesheet" href="css/style.css?v=20261127b">
+<link rel="stylesheet" href="css/style.css?v=20261202a">
 </head>
 <body>
 
@@ -422,7 +422,7 @@
 <script src="js/common.js?v=20261110c"></script>
 <script src="js/pdf-store.js?v=20261014a"></script>
 <script src="js/case-store.js?v=20261130b"></script>
-<script src="js/order-store.js?v=20261127b"></script>
+<script src="js/order-store.js?v=20261202a"></script>
 <script src="js/doc-store.js?v=20261130a"></script>
 <script src="js/pdf-split.js?v=20261020a"></script>
 <script src="js/pdf-annotate.js?v=20261101a"></script>
@@ -1092,6 +1092,29 @@
     }
   }
 
+  // 表の「売上区分」の列(売上表の製造1・製造2・卸売)。空は自動(決まりどおり)
+  function salesCatSelectHtml(r) {
+    const manual = SALES_CATEGORIES.includes(r.salesCategory) ? r.salesCategory : "";
+    return `<select class="sales-cat-select ${manual ? "is-manual" : ""}" data-sales-cat="${escapeHtml(r.id)}" title="${manual ? "手で選んだ区分です" : "決まりどおりの区分です"}">
+        <option value="" ${manual ? "" : "selected"}>自動（${autoSalesCategory(r, ORDER)}）</option>
+        ${SALES_CATEGORIES.map((c) => `<option value="${c}" ${manual === c ? "selected" : ""}>${c}</option>`).join("")}
+      </select>`;
+  }
+
+  async function saveSalesCategory(id, value) {
+    const r = ROWS.find((x) => x.id === id);
+    if (!r) return;
+    try {
+      await updateCaseItem(id, { salesCategory: value });
+      r.salesCategory = value;
+      render();
+      toast(value ? `売上区分を「${value}」にしました` : "売上区分を自動に戻しました");
+    } catch (err) {
+      console.error("売上区分を保存できませんでした", err);
+      toast("売上区分を保存できませんでした。");
+    }
+  }
+
   // 表の「出荷」の列：出荷日・請求日
   function shipCellHtml(r) {
     const shipped = itemShipDate(r, ORDER);
@@ -1361,6 +1384,7 @@
                 <th>外注先</th>
                 <th>受注年月日</th>
                 <th>出荷・請求</th>
+                <th title="売上表の区分。自動は決まりどおり（外注→卸売、福井鉄工㈱・茅原ベルト㈱のローラー→製造2、ほかは製造1）">売上区分</th>
                 <th>図面</th>
                 <th></th>
               </tr>
@@ -1381,6 +1405,7 @@
                   <td>${escapeHtml(outsourcerLabel(r) || "-")}</td>
                   <td>${escapeHtml(formatCaseDate(r.orderDate))}</td>
                   <td>${shipCellHtml(r)}</td>
+                  <td>${salesCatSelectHtml(r)}</td>
                   <td>${r.drawingId || r.drawingFileId
                     ? `<button type="button" class="btn btn-secondary btn-sm" data-view="${escapeHtml(r.id)}">図面表示</button>`
                     : `<span class="text-muted">なし</span>`}</td>
@@ -1405,6 +1430,10 @@
         else openCosts.add(id);
         render();
       }));
+    area.querySelectorAll("[data-sales-cat]").forEach((sel) => {
+      sel.addEventListener("click", (ev) => ev.stopPropagation());
+      sel.addEventListener("change", () => saveSalesCategory(sel.dataset.salesCat, sel.value));
+    });
     area.querySelectorAll("[data-unship-row]").forEach((btn) =>
       btn.addEventListener("click", (ev) => {
         ev.stopPropagation();
@@ -1426,7 +1455,7 @@
     return `
       <tr class="cost-row">
         <td></td>
-        <td colspan="9">
+        <td colspan="10">
           <table class="cost-table">
             <thead><tr><th>工程</th><th>外注先</th><th class="num">単価（1個あたり）</th><th class="num">数量</th><th>根拠</th></tr></thead>
             <tbody>

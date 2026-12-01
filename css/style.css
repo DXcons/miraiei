@@ -3912,3 +3912,7 @@ body:not(.make-mode) .make-only {
   font-size: 13px;
   font-weight: 700;
 }
+
+/* 案件ページの表の「売上区分」(2026-12-02) */
+.sales-cat-select { font: inherit; font-size: 13px; padding: 2px 4px; border: 1px solid var(--border); border-radius: 6px; background: #fff; }
+.sales-cat-select.is-manual { border-color: var(--accent); font-weight: 700; }
