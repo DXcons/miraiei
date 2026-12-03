@@ -110,8 +110,10 @@ function createDrawingPartsEditor(ctx) {
     const waiting = last && (last.status === "pending" || last.status === "working");
     const n = unreadDrawings().length;
     let status = "";
-    if (last && last.status === "pending") status = `⏳ ${escapeHtml(last.requestedAtText || "")} に依頼済み。管理者のPCが読み取ると、図番・品名・数量・単価の欄に下書きが入ります（読み取りは平日9:00〜22:00。時間外の依頼は次の平日の朝に読み取ります）。`;
-    else if (last && last.status === "working") status = "🤖 いま読み取っています。少し待ってから画面を開き直してください。";
+    // 枚数が多い依頼は10枚ずつ読む。途中経過や、使用量の上限で一時停止したときは見回りが message に書く(2026-12-03)
+    if (last && last.status === "pending" && last.message) status = `⏳ ${escapeHtml(last.requestedAtText || "")} に依頼済み。${escapeHtml(last.message)}（読み終えた図面から下書きが入ります）`;
+    else if (last && last.status === "pending") status = `⏳ ${escapeHtml(last.requestedAtText || "")} に依頼済み。管理者のPCが読み取ると、図番・品名・数量・単価の欄に下書きが入ります（読み取りは平日9:00〜22:00。時間外の依頼は次の平日の朝に読み取ります）。`;
+    else if (last && last.status === "working") status = `🤖 いま読み取っています${last.doneCount ? `（${Number(last.doneCount)}枚まで済み。読み終えた図面から下書きが入ります）` : ""}。少し待ってから画面を開き直してください。`;
     else if (last && last.status === "done") status = `✅ ${escapeHtml(last.doneAtText || "")} に読み取りました。${escapeHtml(last.message || "")}`;
     else if (last && last.status === "error") status = `⚠ 読み取りできませんでした：${escapeHtml(last.message || "")}`;
     return `
