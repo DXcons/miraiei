@@ -49,12 +49,33 @@ function normalizePartners(raw) {
       formalName: str(c.formalName),
       codeLabel: str(c.codeLabel) || "品番",
       aliases: (Array.isArray(c.aliases) ? c.aliases : []).map(str).filter(Boolean),
+      banks: (Array.isArray(c.banks) ? c.banks : []).map(str).filter(Boolean), // 請求書の振込先(口座のid)。空＝全部
     }))
     .filter((c) => c.key && c.key !== CASE_OTHER_GROUP);
   const vendors = (raw && Array.isArray(raw.vendors) ? raw.vendors : [])
     .map((v) => ({ name: str(v.name), short: str(v.short), tel: str(v.tel), address: str(v.address) }))
     .filter((v) => v.name);
-  return { customers, vendors };
+  // 請求書の「お振込先」の口座(2026-12-03 中田様の請求書サンプルより)。口座番号は公開ファイルに書かない
+  const banks = (raw && Array.isArray(raw.banks) ? raw.banks : [])
+    .map((b) => ({
+      id: str(b.id), bank: str(b.bank), branch: str(b.branch), kind: str(b.kind) || "普通",
+      number: str(b.number), holder: str(b.holder),
+    }))
+    .filter((b) => b.bank || b.number)
+    .map((b) => ({ ...b, id: b.id || `bk-${b.bank}-${b.number}` }));
+  const bankIds = new Set(banks.map((b) => b.id));
+  customers.forEach((c) => { c.banks = c.banks.filter((id) => bankIds.has(id)); });
+  return { customers, vendors, banks };
+}
+
+// 請求書の振込先の口座(settings/partners の banks)
+const PARTNER_BANKS = [];
+
+// 客先グループの請求書の振込先(既定)。客先で選んでいなければ、登録した口座すべて
+function defaultBankIdsFor(groupKey) {
+  const g = CASE_CUSTOMER_GROUPS.find((x) => x.key === groupKey);
+  const ids = g && Array.isArray(g.banks) ? g.banks.filter((id) => PARTNER_BANKS.some((b) => b.id === id)) : [];
+  return ids.length ? ids : PARTNER_BANKS.map((b) => b.id);
 }
 
 // 読み込んだ内容を、各ページが参照している配列に反映する(配列そのものは差し替えない)
@@ -62,12 +83,14 @@ function applyPartners(partners) {
   const p = normalizePartners(partners);
   CASE_CUSTOMER_GROUPS.length = 0;
   p.customers.forEach((c) => CASE_CUSTOMER_GROUPS.push({
-    key: c.key, label: c.label, sub: c.sub, codeLabel: c.codeLabel, formalName: c.formalName,
+    key: c.key, label: c.label, sub: c.sub, codeLabel: c.codeLabel, formalName: c.formalName, banks: c.banks,
     aliases: Array.from(new Set([c.key, c.label, ...c.aliases])),
   }));
   CASE_CUSTOMER_GROUPS.push(CASE_OTHER_INFO);
   PARTNER_VENDORS.length = 0;
   p.vendors.forEach((v) => PARTNER_VENDORS.push(v));
+  PARTNER_BANKS.length = 0;
+  p.banks.forEach((b) => PARTNER_BANKS.push(b));
   Object.keys(CUSTOMER_FORMAL_NAMES).forEach((k) => delete CUSTOMER_FORMAL_NAMES[k]);
   p.customers.forEach((c) => { if (c.formalName) CUSTOMER_FORMAL_NAMES[c.key] = c.formalName; });
 }

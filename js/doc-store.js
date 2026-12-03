@@ -558,11 +558,29 @@ function xlSlipHtml(opt) {
   const rows = [16.2, 16.2, 24.6, 16.2, 16.2, 16.2, 16.2, 16.2, 16.2, 16.2, 16.2, 28.2];
   for (let i = 0; i < N * 2; i++) rows.push(13.2);
   rows.push(27, 27, 27);
+  let L = S + 2; // 使った最後の行
   if (opt.remarks) {
     rows.push(16.2, 16.2, 32, 32);
-    c(`A${S + 4}:C${S + 4}`, "備考・お振込先", { al: "c", fill: true, bd: "lt" });
-    c(`D${S + 4}:M${S + 4}`, "", { bd: "tr" });
-    c(`A${S + 5}:M${S + 6}`, escapeHtml(opt.remarks).replace(/\n/g, "<br>"), { va: "t", bd: "lrb", wrap: true });
+    c(`A${L + 2}:C${L + 2}`, "備考", { al: "c", fill: true, bd: "lt" });
+    c(`D${L + 2}:M${L + 2}`, "", { bd: "tr" });
+    c(`A${L + 3}:M${L + 4}`, escapeHtml(opt.remarks).replace(/\n/g, "<br>"), { va: "t", bd: "lrb", wrap: true });
+    L += 4;
+  }
+  // お振込先(中田様の請求書サンプル SM-26155 と同じ表：銀行名・支店名・科目・口座番号・口座名義。2026-12-03)
+  if (opt.banks && opt.banks.length) {
+    rows.push(12, 16.2, 14.4);
+    c(`A${L + 2}:D${L + 2}`, "■　お振込先", { fs: 9, va: "b" });
+    const bh = { fs: 8, al: "c", bd: "lrtb", fill: true };
+    const bd = { fs: 8, al: "c", bd: "lrtb" };
+    const H = L + 3;
+    c(`A${H}:C${H}`, "銀行名", bh); c(`D${H}:E${H}`, "支店名", bh); c(`F${H}`, "科目", bh);
+    c(`G${H}:I${H}`, "口座番号", bh); c(`J${H}:K${H}`, "口座名義", bh);
+    opt.banks.forEach((b, i) => {
+      const r = H + 1 + i;
+      rows.push(14.4);
+      c(`A${r}:C${r}`, escapeHtml(b.bank), bd); c(`D${r}:E${r}`, escapeHtml(b.branch), bd); c(`F${r}`, escapeHtml(b.kind), bd);
+      c(`G${r}:I${r}`, escapeHtml(b.number), bd); c(`J${r}:K${r}`, escapeHtml(b.holder), bd);
+    });
   }
   return `<div class="xl-page" data-page-margin="54pt 10mm 8mm 50.4pt">${xlSheetHtml({
     cls: "xl-slip",
@@ -593,7 +611,7 @@ function invoiceHtml(inv) {
     greeting: ["下記の通り、ご請求申し上げます。", inv.periodLabel ? `（${escapeHtml(inv.periodLabel)}）` : ""],
     extraTop: `<div class="xl-total-box"><span>ご請求金額（税込）</span><b>¥${yen(total)}</b></div>`,
     dateHead: "出荷日", lines: inv.lines, sumLabels: ["合計", "消費税", "ご請求金額"], rowsCount: 18,
-    remarks: inv.remarks || "",
+    remarks: inv.remarks || "", banks: inv.banks || [],
   });
 }
 

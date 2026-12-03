@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>進行中の案件を管理する | 未来栄 図面管理システム</title>
-<link rel="stylesheet" href="css/style.css?v=20261127b">
+<link rel="stylesheet" href="css/style.css?v=20261203a">
 </head>
 <body>
 
@@ -327,8 +327,12 @@
       <div class="table-wrap"><table class="po-lines" id="invLines"></table></div>
       <div class="po-line-actions"><span class="po-total" id="invTotal"></span></div>
       <div class="field" style="margin-top:12px;">
-        <label for="invRemarks">備考・お振込先（請求書の下に印字します）</label>
-        <textarea id="invRemarks" rows="3" placeholder="例：お振込先、支払期限など"></textarea>
+        <label for="invRemarks">備考（請求書の下に印字します。空欄なら印字しません）</label>
+        <textarea id="invRemarks" rows="2" placeholder="例：支払期限など"></textarea>
+      </div>
+      <div class="field">
+        <label>お振込先（チェックした口座を請求書の下に印字します）</label>
+        <div id="invBanks" class="inv-banks"></div>
       </div>
       <label class="check-label"><input type="checkbox" id="invMark" checked> 印刷したら、載せた品物を請求済みにする（部品を全部請求した案件は「請求済み」にして請求日を入れる）</label>
     </div>
@@ -348,10 +352,10 @@
 <script src="js/firebase-config.js?v=20261014a"></script>
 <script src="js/common.js?v=20261110c"></script>
 <script src="js/pdf-store.js?v=20261014a"></script>
-<script src="js/case-store.js?v=20261130b"></script>
+<script src="js/case-store.js?v=20261203a"></script>
 <script src="js/drawing-parts.js?v=20261112a"></script>
 <script src="js/order-store.js?v=20261202a"></script>
-<script src="js/doc-store.js?v=20261130a"></script>
+<script src="js/doc-store.js?v=20261203a"></script>
 <script src="js/pdf-split.js?v=20261020a"></script>
 <script src="js/pdf-annotate.js?v=20261101a"></script>
 <script>
@@ -1220,6 +1224,7 @@
     document.getElementById("invIssueDate").value = todayText();
     document.getElementById("invNo").value = "";
     document.getElementById("invRemarks").value = "";
+    renderInvBanks(defaultBankIdsFor(group));
     fillAddrMarkSelect(document.getElementById("invAddrMark"));
     document.getElementById("invoiceKey").value = key;
     invLines = [];
@@ -1266,6 +1271,14 @@
   registerModalUndo("orderModal");
   registerModalUndo("invModal", { get: () => invLines, set: (v) => { invLines = v || []; renderInvLines(); } });
 
+  // お振込先の口座(客先・外注先の登録で登録)。客先ごとの既定にチェックが入る(2026-12-03)
+  function renderInvBanks(checkedIds) {
+    const box = document.getElementById("invBanks");
+    box.innerHTML = PARTNER_BANKS.length
+      ? PARTNER_BANKS.map((b) => `<label class="check-label"><input type="checkbox" data-bank="${escapeHtml(b.id)}" ${checkedIds.includes(b.id) ? "checked" : ""}> ${escapeHtml([b.bank, b.branch, b.kind, b.number].filter(Boolean).join(" "))}${b.holder ? `（${escapeHtml(b.holder)}）` : ""}</label>`).join("")
+      : `<span class="field-note">口座が登録されていません。ホームの「客先・外注先を登録する」の「お振込先の口座」で登録すると、ここで選べます。</span>`;
+  }
+
   function closeInvoice() {
     document.getElementById("invModal").classList.remove("open");
   }
@@ -1310,6 +1323,7 @@
       invoiceNo: document.getElementById("invNo").value.trim(),
       periodLabel: `${monthLabel(month)}出荷分`,
       remarks: document.getElementById("invRemarks").value.trim(),
+      banks: PARTNER_BANKS.filter((b) => document.querySelector(`#invBanks [data-bank="${CSS.escape(b.id)}"]`)?.checked),
       lines,
     }), "portrait");
 

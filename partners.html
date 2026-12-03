@@ -13,6 +13,9 @@
   .pt-section { margin-bottom: 28px; }
   .pt-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; align-items: center; }
   .pt-note { color: #555; font-size: 0.9em; line-height: 1.7; }
+  .pt-banks { display: flex; flex-direction: column; gap: 2px; font-size: 0.85em; white-space: nowrap; }
+  .pt-banks label { display: flex; gap: 4px; align-items: center; }
+  .pt-banks input { width: auto; }
   .pt-table input.pt-locked { background: #f0f2f5; color: #6b7684; border-color: #e1e5ea; cursor: not-allowed; }
 </style>
 </head>
@@ -45,12 +48,13 @@
       「過去の案件」「進行中の案件」の最初に出る客先のカードになります。<br>
       <b>正式名</b>が、画面の客先名・客先のカード・納品書と請求書の宛名に出ます。社名を直すときは、ここを直してください。<br>
       <b>呼び名</b>は、案件・注文書・書類を客先に結びつけるための内部の名前です。登録した後は変えられません（変えると、今までの案件とのつながりが切れるため）。新しく追加するときは、空欄なら正式名と同じになります。<br>
-      別名は、書類によって表記がゆれる場合や、案件の客先名を略して入れた場合に「,」で区切って書きます。
+      別名は、書類によって表記がゆれる場合や、案件の客先名を略して入れた場合に「,」で区切って書きます。<br>
+      <b>請求書の振込先</b>は、請求書をつくるときに最初からチェックが入る口座です（請求書の画面で変えられます）。どれもチェックしなければ、登録した口座すべてが入ります。
     </p>
     <table class="pt-table">
       <thead><tr>
         <th>正式名（画面・納品書・請求書に出る名前）</th><th>補足</th>
-        <th>品番の呼び方</th><th>別名（,区切り）</th><th>呼び名（変更不可）</th><th></th>
+        <th>品番の呼び方</th><th>別名（,区切り）</th><th>呼び名（変更不可）</th><th>請求書の振込先</th><th></th>
       </tr></thead>
       <tbody id="customerRows"></tbody>
     </table>
@@ -65,6 +69,16 @@
       <tbody id="vendorRows"></tbody>
     </table>
     <div class="pt-actions"><button type="button" class="btn btn-secondary btn-sm" id="addVendor">＋ 外注先を追加</button></div>
+  </div>
+
+  <div class="card pt-section">
+    <h2>お振込先の口座（請求書）</h2>
+    <p class="pt-note">請求書の下の「■ お振込先」に印字する口座です。口座を追加・削除したら「保存する」を押してください（客先の表の「請求書の振込先」に出てきます）。</p>
+    <table class="pt-table">
+      <thead><tr><th>銀行名</th><th>支店名</th><th>科目</th><th>口座番号</th><th>口座名義</th><th></th></tr></thead>
+      <tbody id="bankRows"></tbody>
+    </table>
+    <div class="pt-actions"><button type="button" class="btn btn-secondary btn-sm" id="addBank">＋ 口座を追加</button></div>
   </div>
 
   <div class="pt-actions">
@@ -87,10 +101,11 @@
 <script src="js/firebase-config.js?v=20261014a"></script>
 <script src="js/common.js?v=20261110c"></script>
 <script src="js/pdf-store.js?v=20261014a"></script>
-<script src="js/case-store.js?v=20261130b"></script>
+<script src="js/case-store.js?v=20261203a"></script>
 <script>
   const PT_CODE_LABELS = ["品番", "注文番号"];
   let loaded = false;
+  let currentBanks = []; // 客先の「請求書の振込先」のチェックに出す口座(保存済みのもの)
 
   function ptInput(cls, value, placeholder) {
     return `<input type="text" class="${cls}" value="${escapeHtml(value || "")}" placeholder="${escapeHtml(placeholder || "")}" autocomplete="off">`;
@@ -108,6 +123,7 @@
       <td><select class="c-code">${PT_CODE_LABELS.map((l) => `<option${l === code ? " selected" : ""}>${l}</option>`).join("")}</select></td>
       <td>${ptInput("c-aliases", (c.aliases || []).filter((a) => a !== c.key).join(", "))}</td>
       <td>${keyCell}</td>
+      <td><div class="pt-banks">${currentBanks.length ? currentBanks.map((b) => `<label><input type="checkbox" class="c-bank" value="${escapeHtml(b.id)}" ${(c.banks || []).includes(b.id) ? "checked" : ""}>${escapeHtml(b.bank)}</label>`).join("") : `<span class="pt-note">（口座の登録後）</span>`}</div></td>
       <td><button type="button" class="btn btn-ghost btn-sm" data-del>削除</button></td>
     </tr>`;
   }
@@ -122,7 +138,20 @@
     </tr>`;
   }
 
+  function bankRow(b) {
+    return `<tr data-id="${escapeHtml(b.id || "")}">
+      <td>${ptInput("b-bank", b.bank, "例：北陸銀行")}</td>
+      <td>${ptInput("b-branch", b.branch, "例：福井松本支店")}</td>
+      <td>${ptInput("b-kind", b.kind || "普通")}</td>
+      <td>${ptInput("b-number", b.number)}</td>
+      <td>${ptInput("b-holder", b.holder, "例：ミライエイ（カ")}</td>
+      <td><button type="button" class="btn btn-ghost btn-sm" data-del>削除</button></td>
+    </tr>`;
+  }
+
   function render(p) {
+    currentBanks = p.banks || [];
+    document.getElementById("bankRows").innerHTML = currentBanks.map(bankRow).join("");
     document.getElementById("customerRows").innerHTML = p.customers.map(customerRow).join("");
     document.getElementById("vendorRows").innerHTML = p.vendors.map(vendorRow).join("");
   }
@@ -136,12 +165,19 @@
         key, label: formal || key, sub: val(tr, "c-sub"), formalName: formal || key,
         codeLabel: val(tr, "c-code"),
         aliases: val(tr, "c-aliases").split(/[,、，]/),
+        banks: Array.from(tr.querySelectorAll(".c-bank:checked")).map((el) => el.value),
       };
     });
     const vendors = Array.from(document.querySelectorAll("#vendorRows tr")).map((tr) => ({
       name: val(tr, "v-name"), short: val(tr, "v-short"), tel: val(tr, "v-tel"), address: val(tr, "v-address"),
     }));
-    return normalizePartners({ customers, vendors });
+    // 口座のidは客先の「振込先」とのつながりに使うので、番号などを直しても変えない
+    const banks = Array.from(document.querySelectorAll("#bankRows tr")).map((tr) => ({
+      id: tr.dataset.id || `bk-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      bank: val(tr, "b-bank"), branch: val(tr, "b-branch"), kind: val(tr, "b-kind"),
+      number: val(tr, "b-number"), holder: val(tr, "b-holder"),
+    }));
+    return normalizePartners({ customers, vendors, banks });
   }
 
   document.addEventListener("click", (ev) => {
@@ -149,6 +185,9 @@
   });
   document.getElementById("addCustomer").addEventListener("click", () => {
     document.getElementById("customerRows").insertAdjacentHTML("beforeend", customerRow({ key: "", sub: "", formalName: "", codeLabel: "品番", aliases: [] }));
+  });
+  document.getElementById("addBank").addEventListener("click", () => {
+    document.getElementById("bankRows").insertAdjacentHTML("beforeend", bankRow({ id: "", bank: "", branch: "", kind: "普通", number: "", holder: "" }));
   });
   document.getElementById("addVendor").addEventListener("click", () => {
     document.getElementById("vendorRows").insertAdjacentHTML("beforeend", vendorRow({ name: "", short: "", tel: "", address: "" }));
@@ -165,7 +204,7 @@
     try {
       await savePartners(p);
       render(p);
-      status.textContent = `保存しました（客先 ${p.customers.length}件・外注先 ${p.vendors.length}件）。`;
+      status.textContent = `保存しました（客先 ${p.customers.length}件・外注先 ${p.vendors.length}件・口座 ${p.banks.length}件）。`;
     } catch (err) {
       console.error(err);
       status.textContent = "保存できませんでした。通信を確認して、もう一度お試しください。";
@@ -184,7 +223,8 @@
     try {
       const raw = JSON.parse((await file.text()).replace(/^﻿/, ""));
       const p = normalizePartners(raw);
-      if (!p.customers.length && !p.vendors.length) throw new Error("中身に客先も外注先も入っていません");
+      if (!p.banks.length) p.banks = currentBanks; // 口座の入っていない古いファイルでも、登録済みの口座は消さない
+      if (!p.customers.length && !p.vendors.length && !p.banks.length) throw new Error("中身に客先も外注先も入っていません");
       render(p);
       status.textContent = `読み込みました（客先 ${p.customers.length}件・外注先 ${p.vendors.length}件）。内容を確かめて「保存する」を押してください。`;
     } catch (err) {
