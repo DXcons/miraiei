@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>進行中の案件を管理する | 未来栄 図面管理システム</title>
-<link rel="stylesheet" href="css/style.css?v=20261204b">
+<link rel="stylesheet" href="css/style.css?v=20261204c">
 </head>
 <body>
 
@@ -352,8 +352,8 @@
 <script src="js/firebase-config.js?v=20261014a"></script>
 <script src="js/common.js?v=20261110c"></script>
 <script src="js/pdf-store.js?v=20261014a"></script>
-<script src="js/case-store.js?v=20261203a"></script>
-<script src="js/drawing-parts.js?v=20261204b"></script>
+<script src="js/case-store.js?v=20261204a"></script>
+<script src="js/drawing-parts.js?v=20261204c"></script>
 <script src="js/order-store.js?v=20261202a"></script>
 <script src="js/doc-store.js?v=20261203a"></script>
 <script src="js/pdf-split.js?v=20261020a"></script>
@@ -1795,6 +1795,8 @@
     drawingFiles: () => (currentDocsOrder() ? filesOfOrder(currentDocsOrder()).filter((f) => orderDocType(f) === "図面") : []),
     refFiles: () => (currentDocsOrder() ? filesOfOrder(currentDocsOrder())
       .filter((f) => ["客先からの注文書", "注文メール"].includes(orderDocType(f))) : []),
+    allFiles: () => (currentDocsOrder() ? filesOfOrder(currentDocsOrder()) : []),
+    viewFile: (id, page) => openViewer("file:" + id, page),
     request: () => {
       const o = currentDocsOrder();
       const caseKey = orderCaseKey(o);
@@ -2069,7 +2071,7 @@
     }
   }
 
-  async function openViewer(key) {
+  async function openViewer(key, page) {
     const [kind, id] = key.split(":");
     let meta;
     if (kind === "drawing") {
@@ -2104,7 +2106,7 @@
         area.innerHTML = `<div class="empty-state">メールを読み込んでいます…</div>`;
         await renderMailInto(area, blob, meta.fileName);
       } else if (kindOfView === "pdf") {
-        area.innerHTML = `<iframe src="${viewerUrl}" title="${escapeHtml(meta.title)}"></iframe>`;
+        area.innerHTML = `<iframe src="${viewerUrl}${page ? `#page=${Number(page)}` : ""}" title="${escapeHtml(meta.title)}"></iframe>`;
       } else if (kindOfView === "image") {
         area.innerHTML = `<div class="viewer-image"><img src="${viewerUrl}" alt="${escapeHtml(meta.title)}"></div>`;
       } else {

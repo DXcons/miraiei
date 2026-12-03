@@ -3942,3 +3942,7 @@ body:not(.make-mode) .make-only {
 .dp-ai-memo.dp-ai-check { color: #b42318; font-weight: 600; }
 .dp-flash { animation: dp-flash 1.6s ease-out; }
 @keyframes dp-flash { 0%, 40% { background: #fff1b8; } 100% { background: transparent; } }
+
+.dp-check-src { white-space: nowrap; }
+.dp-src-link { border: none; background: none; padding: 0; color: #1d4ed8; text-decoration: underline; cursor: pointer; font: inherit; text-align: left; }
+.dp-src-link:hover { color: #1e40af; }

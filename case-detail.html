@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>案件 | 未来栄 図面管理システム</title>
-<link rel="stylesheet" href="css/style.css?v=20261204b">
+<link rel="stylesheet" href="css/style.css?v=20261204c">
 </head>
 <body>
 
@@ -421,12 +421,12 @@
 <script src="js/firebase-config.js?v=20261014a"></script>
 <script src="js/common.js?v=20261110c"></script>
 <script src="js/pdf-store.js?v=20261014a"></script>
-<script src="js/case-store.js?v=20261203a"></script>
+<script src="js/case-store.js?v=20261204a"></script>
 <script src="js/order-store.js?v=20261202a"></script>
 <script src="js/doc-store.js?v=20261130a"></script>
 <script src="js/pdf-split.js?v=20261020a"></script>
 <script src="js/pdf-annotate.js?v=20261101a"></script>
-<script src="js/drawing-parts.js?v=20261204b"></script>
+<script src="js/drawing-parts.js?v=20261204c"></script>
 <script>
   const params = new URLSearchParams(location.search);
   const groupKey = params.get("customer") || CASE_CUSTOMER_GROUPS[0].key;
@@ -1238,7 +1238,7 @@
     }
   }
 
-  function viewFile(id) {
+  function viewFile(id, page) {
     const f = FILES.find((x) => x.id === id);
     if (!f) return;
     if (fileViewKind(f.mimeType, f.fileName) === "download") {
@@ -1257,6 +1257,7 @@
       metaHtml: `<span>${escapeHtml(f.docType)}</span><span>${escapeHtml(f.createdAtText || "")} 登録</span>`,
       fileName: f.fileName,
       loadBlob: () => loadOrderFileBlob(id, f.mimeType),
+      page,
     });
   }
 
@@ -1288,6 +1289,8 @@
     },
     drawingFiles: () => caseFiles().filter((f) => orderDocType(f) === "図面"),
     refFiles: () => caseFiles().filter((f) => ["客先からの注文書", "注文メール"].includes(orderDocType(f))),
+    allFiles: () => caseFiles(),
+    viewFile: (id, page) => viewFile(id, page),
     request: () => ({
       key: caseKey, caseKey, orderId: ORDER ? ORDER.id : "", groupKey, caseCode: code,
       customer: caseCustomerName(), title: `${caseCustomerName()}　${codeLabel} ${code}`,

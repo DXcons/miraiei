@@ -609,7 +609,7 @@ function ensureCaseViewer() {
 
 /**
  * PDFをモーダルで表示する。
- * opts: { title, metaHtml, fileName, loadBlob: () => Promise<Blob> }
+ * opts: { title, metaHtml, fileName, loadBlob: () => Promise<Blob>, page(任意：開くページ) }
  */
 async function openCaseViewer(opts) {
   ensureCaseViewer();
@@ -635,7 +635,7 @@ async function openCaseViewer(opts) {
       await renderMailInto(frame, blob, opts.fileName);
       tab.style.display = "none";
     } else {
-      frame.innerHTML = `<iframe src="${caseViewerUrl}" title="${escapeHtml(opts.title || "図面")}"></iframe>`;
+      frame.innerHTML = `<iframe src="${caseViewerUrl}${opts.page ? `#page=${Number(opts.page)}` : ""}" title="${escapeHtml(opts.title || "図面")}"></iframe>`;
       tab.style.display = "";
     }
     tab.href = caseViewerUrl;

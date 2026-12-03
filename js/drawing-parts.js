@@ -171,6 +171,23 @@ function createDrawingPartsEditor(ctx) {
     });
   }
 
+  /* 数量・単価を読んだ書類とページ(AIの下書きの source: { fileId, page, label })。押すとそのページを開く(2026-12-04) */
+  function sourceFileOf(part) {
+    const src = part && part.source;
+    if (!src || !src.fileId) return null;
+    const files = ctx.allFiles ? ctx.allFiles() : [...ctx.drawingFiles(), ...(ctx.refFiles ? ctx.refFiles() : [])];
+    return files.find((f) => f.id === src.fileId) || null;
+  }
+  function sourceHtml(part) {
+    const src = part && part.source;
+    if (!src || (!src.fileId && !src.label)) return `<span class="text-muted">—</span>`;
+    const f = sourceFileOf(part);
+    const label = `${src.label || (f ? f.fileName : "書類")}${src.page ? ` p${Number(src.page)}` : ""}`;
+    return f && ctx.viewFile
+      ? `<button type="button" class="dp-src-link" data-dp-src="${escapeHtml(f.id)}" data-dp-page="${Number(src.page) || ""}" title="${escapeHtml(f.fileName || "")} を開きます">📄 ${escapeHtml(label)}</button>`
+      : escapeHtml(label);
+  }
+
   // 「AIで読み取りを依頼」の下に出す、確認が要る部品の表(図面が何十枚・百枚を超えるときの確認用)
   function checkTableHtml() {
     const items = checkItems();
@@ -180,7 +197,7 @@ function createDrawingPartsEditor(ctx) {
       <div class="dp-check">
         <div class="dp-check-head">⚠ 確認が必要な部品 ${items.length}件 <small>AIが読みにくかった・見つからなかったものです。「図面へ」で図面の欄に移動し、図面と見くらべて直してから「登録」してください。登録すると、この表から消えます。</small></div>
         <div class="table-wrap"><table class="dp-check-table">
-          <thead><tr><th>図面</th><th>図番</th><th>品名</th><th>数量</th><th>単価</th><th>AIのメモ</th><th></th></tr></thead>
+          <thead><tr><th>図面</th><th>図番</th><th>品名</th><th>数量</th><th>単価</th><th>根拠の書類</th><th>AIのメモ</th><th></th></tr></thead>
           <tbody>${items.map(({ file, part }) => `
             <tr>
               <td title="${escapeHtml(file.fileName || "")}">${escapeHtml(shortFileName(file))}</td>
@@ -188,6 +205,7 @@ function createDrawingPartsEditor(ctx) {
               <td>${escapeHtml(part.productName || "")}</td>
               <td class="num">${part.qty === null || part.qty === undefined || part.qty === "" ? "（空欄）" : escapeHtml(part.qty)}</td>
               <td class="num">${yen(part.orderUnitPrice)}</td>
+              <td class="dp-check-src">${sourceHtml(part)}</td>
               <td class="dp-check-note">${escapeHtml(noteText(part.note))}</td>
               <td><button type="button" class="btn btn-ghost btn-sm" data-dp-goto="${escapeHtml(file.id)}">図面へ</button></td>
             </tr>`).join("")}</tbody>
@@ -365,6 +383,8 @@ function createDrawingPartsEditor(ctx) {
     });
     container.addEventListener("click", (ev) => {
       if (ev.target.closest("[data-dp-ai-request]")) return requestAi();
+      const src = ev.target.closest("[data-dp-src]");
+      if (src) return ctx.viewFile(src.dataset.dpSrc, Number(src.dataset.dpPage) || 0);
       const go = ev.target.closest("[data-dp-goto]");
       if (go) {
         const box = container.querySelector(`[data-dp-file="${CSS.escape(go.dataset.dpGoto)}"]`);
