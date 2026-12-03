@@ -45,6 +45,17 @@ async function addAiRequest(data) {
   return ref.id;
 }
 
+/* AIの下書きの部品のうち、人の確認が要るもの(2026-12-04)。
+   見回り(ai_worker.py)が check を付けるようになった。それより前の下書きは、メモの言葉と空欄から判断する。
+   「単価欄が無いので金額÷数量で出した」のような、ただの説明のメモは要確認にしない。 */
+const AI_CHECK_WORDS = /不鮮明|読みにく|読みづら|読めな|読み取れ|判読|かすれ|可能性|見当たら|不明|推定|要確認|自信|判別|あいまい|曖昧|食い違|一致しな|異なる/;
+function aiPartNeedsCheck(p) {
+  if (!p) return false;
+  if (!String(p.drawingNo || "").trim() || p.qty === null || p.qty === undefined || p.qty === "") return true;
+  if (typeof p.check === "boolean") return p.check;
+  return AI_CHECK_WORDS.test(String(p.note || ""));
+}
+
 function createDrawingPartsEditor(ctx) {
   // まだ保存していない入力(図番を入れて「登録」を押す前)。ファイルID → [{ drawingNo, productName, qty }]
   const drafts = new Map();
@@ -63,7 +74,7 @@ function createDrawingPartsEditor(ctx) {
       if (!linkedRows(fileId).length) {
         list = ai && (ai.parts || []).length
           ? ai.parts.map((p) => ({ drawingNo: p.drawingNo || "", productName: p.productName || "", qty: p.qty ?? 1,
-              orderUnitPrice: p.orderUnitPrice ?? "", makeBy: "", ai: true, note: p.note || "" }))
+              orderUnitPrice: p.orderUnitPrice ?? "", makeBy: "", ai: true, note: p.note || "", check: aiPartNeedsCheck(p) }))
           : [{ drawingNo: "", productName: "", qty: 1, orderUnitPrice: "", makeBy: "" }];
       }
       drafts.set(fileId, list);
@@ -114,7 +125,12 @@ function createDrawingPartsEditor(ctx) {
     if (last && last.status === "pending" && last.message) status = `⏳ ${escapeHtml(last.requestedAtText || "")} に依頼済み。${escapeHtml(last.message)}（読み終えた図面から下書きが入ります）`;
     else if (last && last.status === "pending") status = `⏳ ${escapeHtml(last.requestedAtText || "")} に依頼済み。管理者のPCが読み取ると、図番・品名・数量・単価の欄に下書きが入ります（読み取りは平日9:00〜22:00。時間外の依頼は次の平日の朝に読み取ります）。`;
     else if (last && last.status === "working") status = `🤖 いま読み取っています${last.doneCount ? `（${Number(last.doneCount)}枚まで済み。読み終えた図面から下書きが入ります）` : ""}。少し待ってから画面を開き直してください。`;
-    else if (last && last.status === "done") status = `✅ ${escapeHtml(last.doneAtText || "")} に読み取りました。${escapeHtml(last.message || "")}`;
+    else if (last && last.status === "done") {
+      // 見回りの「気になる点 N件」は説明だけのメモも数えていたので、画面では下の表の件数を出す
+      const msg = String(last.message || "").replace(/（(気になる点|確認が必要なもの) \d+件）/, "");
+      const nCheck = checkItems().length;
+      status = `✅ ${escapeHtml(last.doneAtText || "")} に読み取りました。${escapeHtml(msg)}${nCheck ? `（確認が必要なもの ${nCheck}件：下の表）` : ""}`;
+    }
     else if (last && last.status === "error") status = `⚠ 読み取りできませんでした：${escapeHtml(last.message || "")}`;
     return `
       <div class="dp-ai-bar">
@@ -122,6 +138,60 @@ function createDrawingPartsEditor(ctx) {
           title="図面と注文書をAIが読んで、図番・品名・数量・単価（注文書に書かれていれば）の下書きを入れます。結果は人が確認して「登録」します">
           🤖 AIで読み取りを依頼（管理者に通知）${n ? `　${n}枚` : ""}</button>
         <span class="dp-ai-status">${status || (n ? "" : "図番がまだの図面はありません。")}</span>
+      </div>
+      ${checkTableHtml()}`;
+  }
+
+  // AIの下書きのうち、まだ登録していない図面で確認が要るもの { file, part }
+  function checkItems() {
+    const out = [];
+    ctx.drawingFiles().forEach((f) => {
+      if (linkedRows(f.id).length) return; // 登録済みの図面は済み
+      const ai = aiDrafts.get(f.id);
+      (ai && ai.parts || []).forEach((part) => { if (aiPartNeedsCheck(part)) out.push({ file: f, part }); });
+    });
+    // 分割した図面はページ順(p2, p10, p115 …)、それ以外は名前順
+    const pageOf = (f) => { const m = String(f.fileName || "").match(/_p(\d+)\.[a-z]+$/i); return m ? Number(m[1]) : Infinity; };
+    return out.sort((a, b) => pageOf(a.file) - pageOf(b.file) ||
+      String(a.file.fileName || "").localeCompare(String(b.file.fileName || ""), "ja"));
+  }
+
+  // 図面の名前を短く(分割した図面は「p115」のように)
+  function shortFileName(f) {
+    const name = String(f.fileName || f.name || "");
+    const m = name.match(/_(p\d+)\.[a-z]+$/i);
+    return m ? m[1] : name.replace(/\.[a-z]+$/i, "");
+  }
+
+  // AIのメモの中の作業用の名前「drawings_08(ファイルID)」を、画面の図面の名前(p61 など)にする
+  function noteText(note) {
+    return String(note || "").replace(/drawings_\d+\s*[（(]([\w-]+)[)）]/g, (all, id) => {
+      const f = ctx.drawingFiles().find((x) => x.id === id);
+      return f ? `図面${shortFileName(f)}` : all;
+    });
+  }
+
+  // 「AIで読み取りを依頼」の下に出す、確認が要る部品の表(図面が何十枚・百枚を超えるときの確認用)
+  function checkTableHtml() {
+    const items = checkItems();
+    if (!items.length) return "";
+    const yen = (v) => (v === null || v === undefined || v === "" ? "—" : formatYen(Number(v) || 0));
+    return `
+      <div class="dp-check">
+        <div class="dp-check-head">⚠ 確認が必要な部品 ${items.length}件 <small>AIが読みにくかった・見つからなかったものです。「図面へ」で図面の欄に移動し、図面と見くらべて直してから「登録」してください。登録すると、この表から消えます。</small></div>
+        <div class="table-wrap"><table class="dp-check-table">
+          <thead><tr><th>図面</th><th>図番</th><th>品名</th><th>数量</th><th>単価</th><th>AIのメモ</th><th></th></tr></thead>
+          <tbody>${items.map(({ file, part }) => `
+            <tr>
+              <td title="${escapeHtml(file.fileName || "")}">${escapeHtml(shortFileName(file))}</td>
+              <td>${escapeHtml(part.drawingNo || "（空欄）")}</td>
+              <td>${escapeHtml(part.productName || "")}</td>
+              <td class="num">${part.qty === null || part.qty === undefined || part.qty === "" ? "（空欄）" : escapeHtml(part.qty)}</td>
+              <td class="num">${yen(part.orderUnitPrice)}</td>
+              <td class="dp-check-note">${escapeHtml(noteText(part.note))}</td>
+              <td><button type="button" class="btn btn-ghost btn-sm" data-dp-goto="${escapeHtml(file.id)}">図面へ</button></td>
+            </tr>`).join("")}</tbody>
+        </table></div>
       </div>`;
   }
 
@@ -188,7 +258,7 @@ function createDrawingPartsEditor(ctx) {
           <div class="dp-row">${inputs(`data-dp-row="${escapeHtml(r.id)}"`, r)}<span class="dp-ok" title="保存済み">✓</span></div>`).join("")}
         ${ds.some((d) => d.ai) ? `<div class="dp-ai-note">🤖 AIの読み取り結果です。図面と見くらべて、正しければ「登録」を押してください。</div>` : ""}
         ${ds.map((d, i) => `
-          ${d.ai && d.note ? `<div class="dp-ai-note dp-ai-memo">メモ：${escapeHtml(d.note)}</div>` : ""}
+          ${d.ai && d.note ? `<div class="dp-ai-note dp-ai-memo${d.check ? " dp-ai-check" : ""}">${d.check ? "⚠ 要確認：" : "メモ："}${escapeHtml(noteText(d.note))}</div>` : ""}
           <div class="dp-row dp-draft${d.ai ? " dp-ai" : ""}">
             ${inputs(`data-dp-draft="${i}"`, d)}
             <button type="button" class="btn btn-primary btn-sm" data-dp-save="${i}">登録</button>
@@ -295,6 +365,17 @@ function createDrawingPartsEditor(ctx) {
     });
     container.addEventListener("click", (ev) => {
       if (ev.target.closest("[data-dp-ai-request]")) return requestAi();
+      const go = ev.target.closest("[data-dp-goto]");
+      if (go) {
+        const box = container.querySelector(`[data-dp-file="${CSS.escape(go.dataset.dpGoto)}"]`);
+        const item = box && (box.closest("li, .doc-item, tr, .doc-row") || box);
+        if (!item) return toast("その図面が見つかりませんでした。");
+        item.scrollIntoView({ behavior: "smooth", block: "center" });
+        box.classList.remove("dp-flash"); void box.offsetWidth; box.classList.add("dp-flash");
+        const input = box.querySelector(".dp-draft input[data-k=\"drawingNo\"]");
+        if (input) setTimeout(() => input.focus({ preventScroll: true }), 400);
+        return;
+      }
       const save = ev.target.closest("[data-dp-save]");
       if (save) return saveDraft(container, fileOf(save), Number(save.dataset.dpSave));
       const cancel = ev.target.closest("[data-dp-cancel]");
