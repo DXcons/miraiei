@@ -603,3 +603,83 @@ function salesEntries(orders, allRows) {
   });
   return out;
 }
+
+/* ---------- 請求・入金・繰越(客先ごと・月ごと。税込)(2026-12-04。社長に見てもらうための案) ----------
+   請求書の上の表(前回ご請求額・ご入金額・繰越金額・今回お買上金額・今回ご請求額)を、売上表で月ごとに管理する。
+     前回ご請求額 = 前の月の今回ご請求額(最初の月は 0。アプリを使う前の残りは手で入れる＝prev)
+     ご入金額     = 売上表で入れる(paid)
+     繰越金額     = 前回ご請求額 − ご入金額
+     今回お買上   = その月に請求した売上(税込。消費税は請求書と同じく拠点ごとに計算)
+     今回ご請求額 = 繰越金額 + 今回お買上
+   入れた値は settings/receivables に { data: { 客先: { "2026-11": { paid, prev } } } } で保存する
+   (新しいコレクションを作るとFirestoreのルールを公開し直す必要があるので、settings に置く)。
+   客先は請求書と同じまとめ方(客先グループ。「その他」は客先名ごと) */
+const RECEIVABLES_DOC = "receivables";
+
+function receivableKeyOf(order) {
+  const g = customerGroupOf(order && order.customer);
+  return g === CASE_OTHER_GROUP ? ((order && order.customer) || "（客先なし）") : g;
+}
+
+async function fetchReceivables() {
+  const doc = await db.collection(SETTINGS_COLLECTION).doc(RECEIVABLES_DOC).get();
+  return (doc.exists && doc.data().data) || {};
+}
+
+// fields: { paid } や { prev }。null を入れるとその値を消す(自動にもどす)
+async function saveReceivable(key, month, fields) {
+  const value = {};
+  Object.entries(fields).forEach(([k, v]) => {
+    value[k] = v === null || v === "" || v === undefined ? firebase.firestore.FieldValue.delete() : Number(v);
+  });
+  await db.collection(SETTINGS_COLLECTION).doc(RECEIVABLES_DOC).set({
+    data: { [key]: { [month]: value } },
+    updatedBy: auth.currentUser ? auth.currentUser.email : "",
+    updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+  }, { merge: true });
+}
+
+const nextMonthKey = (m) => {
+  const [y, mm] = m.split("-").map(Number);
+  return mm === 12 ? `${y + 1}-01` : `${y}-${String(mm + 1).padStart(2, "0")}`;
+};
+const prevMonthKey = (m) => {
+  const [y, mm] = m.split("-").map(Number);
+  return mm === 1 ? `${y - 1}-12` : `${y}-${String(mm - 1).padStart(2, "0")}`;
+};
+
+// 売上(税抜)の明細から、税込の今回お買上金額。消費税は拠点ごとに切り捨て(請求書のページごとの計算と同じ)
+function purchaseWithTax(entries) {
+  const bySite = new Map();
+  entries.forEach((e) => {
+    const s = orderSiteOf(e.order);
+    bySite.set(s, (bySite.get(s) || 0) + (Number(e.amount) || 0));
+  });
+  let t = 0;
+  bySite.forEach((v) => { t += v + Math.floor(v * 0.1); });
+  return t;
+}
+
+/* 1つの客先の月ごとの表。entries は salesEntries() の結果、recv はその客先の { 月: { paid, prev } }。
+   最初の月(売上か入力のある最も古い月)から until の月まで順に計算する。 → { 月: { prev, paid, carry, purchase, billed, prevManual, paidSet } } */
+function receivableLedger(key, entries, recv, until) {
+  const mine = entries.filter((e) => receivableKeyOf(e.order) === key);
+  const months = [...mine.map((e) => e.month), ...Object.keys(recv || {})].filter(Boolean).sort();
+  const out = {};
+  if (!months.length || !until) return out;
+  let m = months[0];
+  let lastBilled = 0;
+  for (let guard = 0; m <= until && guard < 600; guard++, m = nextMonthKey(m)) {
+    const r = (recv || {})[m] || {};
+    const prevManual = typeof r.prev === "number";
+    const prev = prevManual ? r.prev : lastBilled;
+    const paidSet = typeof r.paid === "number";
+    const paid = paidSet ? r.paid : 0;
+    const carry = prev - paid;
+    const purchase = purchaseWithTax(mine.filter((e) => e.month === m));
+    const billed = carry + purchase;
+    out[m] = { prev, paid, carry, purchase, billed, prevManual, paidSet };
+    lastBilled = billed;
+  }
+  return out;
+}

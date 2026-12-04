@@ -330,7 +330,7 @@
           <select id="invStaffSeal"></select>
         </div>
       </div>
-      <div class="filter-label" style="margin:6px 0 4px;">請求書の上の表 <span class="field-note">前回ご請求額は、売上表の先月分（この客先・税込）を入れています。ご入金額は入金を確かめて直してください。</span></div>
+      <div class="filter-label" style="margin:6px 0 4px;">請求書の上の表 <span class="field-note" id="invSummaryNote">売上表の「請求・入金・繰越」から引き継ぎます。</span></div>
       <div class="po-form inv-summary-form">
         <div class="field">
           <label for="invPrev">前回ご請求額</label>
@@ -377,7 +377,7 @@
 <script src="js/pdf-store.js?v=20261014a"></script>
 <script src="js/case-store.js?v=20261204d"></script>
 <script src="js/drawing-parts.js?v=20261204c"></script>
-<script src="js/order-store.js?v=20261202a"></script>
+<script src="js/order-store.js?v=20261204e"></script>
 <script src="js/doc-store.js?v=20261204d"></script>
 <script src="js/pdf-split.js?v=20261020a"></script>
 <script src="js/pdf-annotate.js?v=20261101a"></script>
@@ -1289,10 +1289,8 @@
         });
       }
     });
-    // 前回ご請求額：売上表の先月分(この客先・税込)。全額入金されたものとして、ご入金額にも同じ額を入れておく
-    const prev = previousMonthBilled(cust, month);
-    document.getElementById("invPrev").value = prev || "";
-    document.getElementById("invPaid").value = prev || "";
+    // 前回ご請求額・ご入金額：売上表の「請求・入金・繰越」から引き継ぐ(2026-12-04)
+    await loadInvLedger(cust, month);
     document.getElementById("invLoading").hidden = true;
     renderInvLines();
     modalUndoReset("invModal"); // 読み込みが終わった状態を出発点にする
@@ -1368,14 +1366,35 @@
       `繰越 ${formatYen(prev - paid)} ＋ 今回お買上 ${formatYen(purchase)} ＝ 今回ご請求額 ${formatYen(prev - paid + purchase)}`;
   }
 
-  // 売上表の先月分(請求書を出した月がこの月の前の月のもの。この客先・税込)
-  function previousMonthBilled(cust, month) {
-    const [y, m] = month.split("-").map(Number);
-    if (!y || !m) return 0;
-    const prev = m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
-    const sum = salesEntries(orders, invCaseItems || []).filter((e) => e.month === prev && custKey(e.order) === cust)
-      .reduce((t, e) => t + (Number(e.amount) || 0), 0);
-    return sum ? sum + Math.floor(sum * 0.1) : 0;
+  /* 売上表の「請求・入金・繰越」(settings/receivables)から、この月の前回ご請求額・ご入金額を引き継ぐ。
+     前回ご請求額＝前の月の今回ご請求額(売上表で手で入れた値があればそれ)。
+     ご入金額は売上表で入れた値。まだ入っていなければ、全額入金されたものとして前回ご請求額と同じ額を仮に入れる */
+  let invLedger = { key: "", month: "", autoPrev: 0 };
+  async function loadInvLedger(cust, month) {
+    let recv = {};
+    try { recv = (await fetchReceivables())[cust] || {}; } catch (err) { console.warn("入金の記録を読み込めませんでした", err); }
+    const led = receivableLedger(cust, salesEntries(orders, invCaseItems || []), recv, month);
+    const before = led[prevMonthKey(month)];
+    const autoPrev = before ? before.billed : 0;
+    const r = recv[month] || {};
+    const prev = typeof r.prev === "number" ? r.prev : autoPrev;
+    const paidSet = typeof r.paid === "number";
+    invLedger = { key: cust, month, autoPrev };
+    document.getElementById("invPrev").value = prev || "";
+    document.getElementById("invPaid").value = paidSet ? r.paid : (prev || "");
+    document.getElementById("invSummaryNote").textContent = paidSet
+      ? "売上表の「請求・入金・繰越」から引き継ぎました。直した値は、印刷するときに売上表にも保存します。"
+      : "売上表にこの月のご入金額がまだ入っていないため、全額入金されたものとして仮に入れています。入金を確かめて直してください（印刷するときに売上表にも保存します）。";
+  }
+
+  // 印刷した請求書の前回ご請求額・ご入金額を、売上表の「請求・入金・繰越」に残す
+  async function saveInvLedger() {
+    if (!invLedger.key) return;
+    const prev = Number(document.getElementById("invPrev").value) || 0;
+    const paidText = document.getElementById("invPaid").value.trim();
+    const fields = { paid: paidText === "" ? 0 : Number(paidText) };
+    fields.prev = prev === invLedger.autoPrev ? null : prev; // 自動の値と同じなら手入力にしない
+    try { await saveReceivable(invLedger.key, invLedger.month, fields); } catch (err) { console.warn("入金の記録を保存できませんでした", err); }
   }
 
   const COMPANY_SEAL_KEY = "miraiei.companySeal";
@@ -1419,6 +1438,7 @@
       banks: PARTNER_BANKS.filter((b) => document.querySelector(`#invBanks [data-bank="${CSS.escape(b.id)}"]`)?.checked),
       pages: invPages(lines),
     }), "portrait");
+    await saveInvLedger();
 
     // 印刷に載せた部品を請求済みにする。案件は、部品が全部請求済みになったら「請求済み」にして請求日を入れる
     if (!document.getElementById("invMark").checked) return;

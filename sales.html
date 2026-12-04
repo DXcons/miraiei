@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>売上表 | 未来栄 図面管理システム</title>
-<link rel="stylesheet" href="css/style.css?v=20261202a">
+<link rel="stylesheet" href="css/style.css?v=20261204e">
 <style>
   /* 売上表(社長からのリクエスト/売上表.xls と同じ並び) */
   .sales-controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
@@ -34,7 +34,14 @@
   table.sales-detail td.num { text-align: right; }
   table.sales-detail select { font: inherit; font-size: 14px; padding: 2px 4px; }
   table.sales-detail select.is-manual { border-color: var(--accent); font-weight: 700; }
+  /* 請求・入金・繰越(2026-12-04) */
+  table.sales tr.recv-billed td { background: #eef3fb; font-weight: 700; }
+  table.sales td.recv-in { padding: 1px 2px; }
+  table.sales td.recv-in input { width: 110px; font: inherit; text-align: right; padding: 1px 4px; border: 1px solid #c9d0db; border-radius: 3px; background: #fffdf5; }
+  table.sales td.recv-in input.is-set { border-color: var(--accent); font-weight: 700; }
+  table.sales td.recv-in input::placeholder { color: #9aa4b4; }
   @media print {
+    table.sales td.recv-in input { border: none; background: none; width: auto; }
     .app-header, .breadcrumb, .sales-controls, #detailArea, .mock-footer, .page-sub, .sales-note { display: none !important; }
     .page { padding: 0; max-width: none; }
     table.sales { font-size: 9px; }
@@ -88,6 +95,16 @@
   </div>
 
   <div class="card" id="detailArea" hidden></div>
+
+  <div class="card" style="padding:12px;">
+    <h2 class="section-title" style="margin-top:0;">請求・入金・繰越（客先ごと・税込）</h2>
+    <p class="sales-note" style="margin:0 0 8px;">
+      請求書の上の表（前回ご請求額・ご入金額・繰越金額・今回お買上金額・今回ご請求額）を月ごとに管理します。<b>ご入金額</b>を入れると保存され、次に作る請求書に引き継がれます。<br>
+      前回ご請求額＝前の月の今回ご請求額／繰越金額＝前回ご請求額−ご入金額／今回お買上金額＝その月に請求した売上（税込）／今回ご請求額＝繰越金額＋今回お買上金額。<br>
+      アプリで請求書を作る前の残りがあるときは、最初の月の<b>前回ご請求額</b>に入れてください（空欄なら前の月から自動で計算します）。
+    </p>
+    <div class="sales-wrap" id="recvArea"><div class="empty-state">読み込んでいます…</div></div>
+  </div>
 </main>
 
 <footer class="mock-footer">未来栄株式会社 図面管理システム — © 2026</footer>
@@ -99,7 +116,7 @@
 <script src="js/common.js?v=20261110c"></script>
 <script src="js/pdf-store.js?v=20261014a"></script>
 <script src="js/case-store.js?v=20261204d"></script>
-<script src="js/order-store.js?v=20261202a"></script>
+<script src="js/order-store.js?v=20261204e"></script>
 <script>
   let ORDERS = [];
   let ROWS = [];
@@ -181,7 +198,75 @@
         }).join("")}</tbody>
       </table>`;
     renderDetail();
+    renderRecv();
   }
+
+  /* ---------- 請求・入金・繰越(2026-12-04) ---------- */
+  let RECV = {};
+
+  // 表に出す客先：売上か入力がある客先(客先の設定の順。「その他」の客先はそのあと)
+  function recvKeys() {
+    const has = new Set([...ENTRIES.map((e) => receivableKeyOf(e.order)), ...Object.keys(RECV)]);
+    const named = groupOrder().filter((g) => g !== CASE_OTHER_GROUP && has.has(g));
+    const others = Array.from(has).filter((k) => !named.includes(k) && !CASE_CUSTOMER_GROUPS.some((g) => g.key === k)).sort((a, b) => a.localeCompare(b, "ja"));
+    return [...named, ...others];
+  }
+
+  function renderRecv() {
+    const area = document.getElementById("recvArea");
+    const keys = recvKeys();
+    if (!keys.length) { area.innerHTML = `<div class="empty-state">まだ請求した売上がありません。</div>`; return; }
+    const until = monthKey(12);
+    // 出す月：最初に売上か入力がある月から、今月(または最後に売上か入力がある月)まで。12か月だと横に長すぎるため
+    const now = new Date();
+    const thisMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+    const used = [...ENTRIES.map((e) => e.month), ...Object.values(RECV).flatMap((r) => Object.keys(r || {}))].filter(Boolean).sort();
+    const first = used[0] || monthKey(1);
+    const last = [used[used.length - 1] || "", thisMonth].sort().pop();
+    const shown = MONTHS.filter((m) => monthKey(m) >= first && monthKey(m) <= last);
+    if (!shown.length) { area.innerHTML = `<div class="empty-state">${year()}年は、まだ請求した売上がありません。</div>`; return; }
+    const LABELS = [["prev", "前回ご請求額"], ["paid", "ご入金額"], ["carry", "繰越金額"], ["purchase", "今回お買上金額"], ["billed", "今回ご請求額"]];
+    const body = keys.map((key) => {
+      const led = receivableLedger(key, ENTRIES, RECV[key] || {}, until);
+      return LABELS.map(([f, label], i) => {
+        const cells = shown.map((m) => {
+          const mk = monthKey(m);
+          const x = led[mk];
+          if (f === "paid" || f === "prev") {
+            const set = x && (f === "paid" ? x.paidSet : x.prevManual);
+            const auto = x && f === "prev" && !set ? x.prev : "";
+            return `<td class="recv-in"><input type="number" inputmode="numeric" data-key="${escapeHtml(key)}" data-month="${mk}" data-field="${f}"
+              class="${set ? "is-set" : ""}" value="${set ? x[f] : ""}" placeholder="${auto ? yen(auto) : ""}" title="${f === "paid" ? "この月に入金された額" : "空欄なら前の月から自動。アプリを使う前の残りがあるときだけ入れる"}"></td>`;
+          }
+          return `<td class="num">${x && (x[f] || f === "billed") ? yen(x[f]) : ""}</td>`;
+        }).join("");
+        return `<tr class="${i === 0 ? "group-start" : ""} ${f === "billed" ? "recv-billed" : ""}">
+          ${i === 0 ? `<td class="cust" rowspan="${LABELS.length}">${escapeHtml(CASE_CUSTOMER_GROUPS.some((g) => g.key === key) ? groupLabel(key) : key)}</td>` : ""}
+          <td class="cat">${label}</td>${cells}</tr>`;
+      }).join("");
+    }).join("");
+    area.innerHTML = `<table class="sales">
+      <thead><tr><th>客先</th><th></th>${shown.map((m) => `<th>${m}月</th>`).join("")}</tr></thead>
+      <tbody>${body}</tbody></table>`;
+  }
+
+  document.getElementById("recvArea").addEventListener("change", async (ev) => {
+    const el = ev.target.closest("input[data-field]");
+    if (!el) return;
+    const { key, month, field } = el.dataset;
+    const v = el.value.trim() === "" ? null : Number(el.value);
+    try {
+      await saveReceivable(key, month, { [field]: v });
+      RECV[key] = RECV[key] || {};
+      RECV[key][month] = { ...(RECV[key][month] || {}) };
+      if (v === null) delete RECV[key][month][field]; else RECV[key][month][field] = v;
+      renderRecv();
+      toast(v === null ? "空欄にしました" : `${field === "paid" ? "ご入金額" : "前回ご請求額"}を保存しました`);
+    } catch (err) {
+      console.error("入金額を保存できませんでした", err);
+      toast("保存できませんでした。");
+    }
+  });
 
   /* ---------- 中身(明細)：区分を選び直せる ---------- */
   function renderDetail() {
@@ -275,7 +360,7 @@
     const ok = await initPage();
     if (!ok) return;
     try {
-      [ORDERS, ROWS] = await Promise.all([fetchOrders(), fetchCaseItems()]);
+      [ORDERS, ROWS, RECV] = await Promise.all([fetchOrders(), fetchCaseItems(), fetchReceivables().catch((e) => { console.warn("入金の記録を読み込めませんでした", e); return {}; })]);
     } catch (err) {
       console.error("データを読み込めませんでした", err);
       document.getElementById("salesArea").innerHTML = `<div class="empty-state">データを読み込めませんでした。再読み込みしてください。</div>`;
