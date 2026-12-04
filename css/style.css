@@ -3451,6 +3451,80 @@ body:not(.make-mode) .make-only {
   font-weight: 400;
 }
 
+/* 請求書(2026-12-04 中田様のサンプル SM-26155 に合わせる。位置はサンプルのPDFから mm で写した) */
+.inv-page {
+  position: relative;
+  width: 210mm;
+  height: 296mm;
+  overflow: hidden;
+  box-sizing: border-box;
+  font-family: "Meiryo", "メイリオ", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+  color: #000;
+  background: #fff;
+  font-size: 9.5pt;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.inv-page + .inv-page {
+  break-before: page;
+  page-break-before: always;
+}
+
+.inv-page > * {
+  position: absolute;
+}
+
+.inv-pageno { left: 151.5mm; top: 23.5mm; width: 50mm; line-height: 1.45; font-size: 10pt; }
+.inv-pageno > div { display: flex; }
+.inv-page-label { width: 13mm; text-align: center; }
+.inv-no { flex: 1; border-bottom: 0.75pt solid #000; padding-left: 1mm; white-space: nowrap; }
+.inv-date { flex: 1; padding-left: 2mm; white-space: nowrap; }
+.inv-title { left: 0; right: 0; top: 33.5mm; text-align: center; font-size: 17pt; letter-spacing: 0.1em; }
+.inv-reg { left: 133.5mm; top: 42.8mm; font-size: 9pt; }
+.inv-to { left: 12.7mm; top: 54mm; width: 78mm; display: flex; justify-content: space-between; padding: 0 2mm 1mm 8mm; border-bottom: 0.75pt solid #000; font-size: 12.5pt; }
+.inv-site { left: 12.7mm; top: 25.5mm; font-size: 13pt; }
+.inv-site-first { top: 64mm; font-size: 11pt; }
+.inv-logo { left: 132.7mm; top: 52.3mm; width: 52mm; height: 11.5mm; }
+.inv-logo img { width: 100%; height: 100%; object-fit: contain; object-position: left center; }
+.inv-company-seal { left: 181.5mm; top: 47.3mm; width: 19.5mm; height: 19.5mm; object-fit: contain; }
+.inv-addr { left: 133.4mm; top: 65.4mm; font-size: 9.5pt; line-height: 1.32; }
+.inv-greet { left: 13.4mm; top: 73mm; font-size: 9pt; line-height: 1.4; }
+
+.inv-summary, .inv-lines, .inv-sum, .inv-bank-table {
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.inv-summary { left: 12.5mm; top: 85.2mm; }
+.inv-summary th, .inv-summary td { border: 1pt solid #000; text-align: center; font-weight: 400; }
+.inv-summary th { height: 7.6mm; background: #c5d9f1; font-size: 9pt; }
+.inv-summary td { height: 11.3mm; font-size: 11.5pt; }
+
+.inv-detail { left: 12.5mm; width: 184.6mm; }
+.inv-lines { width: 184.6mm; }
+.inv-lines th, .inv-lines td { border: 0.75pt solid #000; font-weight: 400; padding: 0 1mm; white-space: nowrap; overflow: hidden; }
+.inv-lines th { height: 7.4mm; background: #d9d9d9; text-align: center; font-size: 9pt; }
+.inv-lines td { height: 5.77mm; font-size: 9pt; }
+.inv-lines td.c { text-align: center; }
+.inv-lines td.r { text-align: right; }
+.inv-lines td.inv-head-code { padding-left: 4mm; }
+.inv-sum { margin-left: auto; width: 60mm; }
+.inv-sum td { height: 5.77mm; border: 0.75pt solid #000; border-top: 0; padding: 0 1mm 0 3mm; font-size: 9pt; white-space: nowrap; }
+.inv-sum td:first-child { width: 27.7mm; font-size: 8.5pt; }
+.inv-sum td.r { text-align: right; }
+.inv-sum small { font-size: 7pt; }
+.inv-cont { text-align: right; font-size: 8.5pt; padding-top: 1mm; }
+
+.inv-bottom { left: 12.5mm; top: 243.5mm; }
+.inv-banks-title { font-size: 9.5pt; margin-bottom: 1.2mm; }
+.inv-bank-table th, .inv-bank-table td { border: 0.75pt solid #000; height: 3.7mm; padding: 0; text-align: center; font-size: 8pt; font-weight: 400; line-height: 1; white-space: nowrap; overflow: hidden; }
+.inv-bank-table th { background: #d9d9d9; }
+.inv-staff-seal { left: 178.2mm; top: 249.3mm; width: 19.2mm; height: 16.1mm; border: 0.75pt solid #000; padding: 0.8mm; box-sizing: border-box; display: flex; align-items: center; justify-content: center; }
+.inv-staff-seal::before { content: ""; position: absolute; inset: 0.8mm; border: 0.75pt solid #000; }
+.inv-staff-seal img { position: relative; height: 85%; max-width: 90%; object-fit: contain; }
+.inv-remarks { left: 12.5mm; top: 269mm; width: 184.6mm; max-height: 18mm; overflow: hidden; font-size: 8.5pt; line-height: 1.35; }
+
 /* 一覧の .doc-meta(画面) */
 .doc-meta {
   border-collapse: collapse;
@@ -3946,3 +4020,6 @@ body:not(.make-mode) .make-only {
 .dp-check-src { white-space: nowrap; }
 .dp-src-link { border: none; background: none; padding: 0; color: #1d4ed8; text-decoration: underline; cursor: pointer; font: inherit; text-align: left; }
 .dp-src-link:hover { color: #1e40af; }
+
+/* 請求書をつくる：上の表の入力(2026-12-04) */
+.inv-carry { padding: 8px 0; font-weight: 700; color: var(--navy); }

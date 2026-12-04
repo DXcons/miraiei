@@ -600,19 +600,148 @@ function deliveryNoteHtml(dn) {
   });
 }
 
-// 請求書(A4縦)。毎月・客先ごとに1枚で、その月に出荷した案件をまとめて載せる。納品書と同じ書式。
-// inv: { customerName, issueDate, invoiceNo, periodLabel, remarks, addrMark, lines:[{date,name,qty,unit,unitPrice,note}] }
-function invoiceHtml(inv) {
-  const subtotal = inv.lines.reduce((t, l) => t + (Number(l.qty) || 0) * (Number(l.unitPrice) || 0), 0);
-  const total = subtotal + Math.floor(subtotal * 0.1);
-  return xlSlipHtml({
-    title: "請　求　書", metaLabels: ["請求日", "請求書№"], meta: [slashDate(inv.issueDate), inv.invoiceNo || ""],
-    customerName: inv.customerName, addrMark: inv.addrMark,
-    greeting: ["下記の通り、ご請求申し上げます。", inv.periodLabel ? `（${escapeHtml(inv.periodLabel)}）` : ""],
-    extraTop: `<div class="xl-total-box"><span>ご請求金額（税込）</span><b>¥${yen(total)}</b></div>`,
-    dateHead: "出荷日", lines: inv.lines, sumLabels: ["合計", "消費税", "ご請求金額"], rowsCount: 18,
-    remarks: inv.remarks || "", banks: inv.banks || [],
+/* ---------- 請求書(A4縦)(2026-12-04 中田様の請求書サンプル SM-26155 茅原ベルト に合わせて作り直し) ----------
+   1枚目：PAGE・No.・和暦の日付／請求書／登録番号／宛名／ロゴ・角印・住所(本社)／あいさつ
+          薄い青の表(前回ご請求額・ご入金額・繰越金額・今回お買上金額・今回ご請求額)
+          明細(月日・商品名・数量・位・単価・金額。品番を見出しの行にして、その下に品物)・小計・消費税・合計
+          お振込先・担当者印
+   2枚目から：拠点ごとに【横浜支店】のページ。拠点の順は客先の設定の順(1つのPDFにまとめる)。
+   金額の位置などはサンプルのPDFから mm で写した。
+   inv: { customerName, issueDate, invoiceNo, companySeal, staffSeal, prevBilled, paid, remarks, banks,
+          pages:[{ site, lines:[{ date, name, qty, unit, unitPrice, note(品番) }] }] } */
+const INVOICE_REG_NO = "T9210001015050"; // 適格請求書発行事業者の登録番号(サンプルの請求書より。公表されている番号)
+
+// "2026-10-31" → 「令和8年10月31日」
+function warekiDate(text) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text || "");
+  if (!m) return "";
+  const y = Number(m[1]) - 2018;
+  return `令和${y === 1 ? "元" : y}年${Number(m[2])}月${Number(m[3])}日`;
+}
+
+// "2026-10-09" → 「10月9日」
+function monthDayText(text) {
+  const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(text || "");
+  return m ? `${Number(m[1])}月${Number(m[2])}日` : "";
+}
+
+const INV_FIRST_ROWS = 19;  // 1枚目の明細の行数(サンプルと同じ)
+const INV_NEXT_ROWS = 36;   // 2枚目からの行数
+const invAmount = (l) => (Number(l.qty) || 0) * (Number(l.unitPrice) || 0);
+const invTax = (n) => Math.floor(n * 0.1);
+
+// 拠点1つの明細を、品番の見出し行＋品物の行にする
+function invoiceRowsOf(lines) {
+  const rows = [];
+  let code = null;
+  lines.forEach((l) => {
+    const c = String(l.note || "").trim();
+    if (c && c !== code) rows.push({ head: c });
+    code = c;
+    rows.push({ line: l });
   });
+  return rows;
+}
+
+// 拠点ごとに行をページに分ける。1枚目は行数が少ない。見出し行がページの最後に来ないようにする
+function invoicePages(pages) {
+  const out = [];
+  pages.forEach((pg) => {
+    const rows = invoiceRowsOf(pg.lines);
+    const subtotal = pg.lines.reduce((t, l) => t + invAmount(l), 0);
+    let i = 0;
+    do {
+      const cap = out.length === 0 ? INV_FIRST_ROWS : INV_NEXT_ROWS;
+      let n = Math.min(cap, rows.length - i);
+      if (i + n < rows.length && n > 1 && rows[i + n - 1].head) n--;
+      out.push({ site: pg.site, rows: rows.slice(i, i + n), cap, last: false, subtotal });
+      i += n;
+    } while (i < rows.length);
+    out[out.length - 1].last = true;
+  });
+  return out;
+}
+
+function invoiceHtml(inv) {
+  const groups = (inv.pages || []).filter((p) => p.lines && p.lines.length);
+  const pages = invoicePages(groups.length ? groups : [{ site: "", lines: [] }]);
+  const siteTotals = groups.map((g) => { const s = g.lines.reduce((t, l) => t + invAmount(l), 0); return s + invTax(s); });
+  const purchase = siteTotals.reduce((t, n) => t + n, 0);           // 今回お買上金額(税込)
+  const prev = Number(inv.prevBilled) || 0;
+  const paid = Number(inv.paid) || 0;
+  const carry = prev - paid;                                         // 繰越金額
+  const billed = carry + purchase;                                   // 今回ご請求額
+  const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  const no = (i) => [inv.invoiceNo || "", pages.length > 1 && inv.invoiceNo ? letters[i] || String(i + 1) : ""].filter(Boolean).join(" ");
+  const date = warekiDate(inv.issueDate);
+  const num = (n) => (n === "" || n === null || n === undefined || isNaN(n) ? "" : Number(n).toLocaleString("ja-JP"));
+  const siteLabel = (site) => (siteLabelForDoc(site) ? `【${escapeHtml(site)}】` : "");
+
+  const tableHtml = (pg, top) => {
+    const rows = pg.rows.slice();
+    while (rows.length < pg.cap) rows.push(null);
+    const body = rows.map((r) => {
+      if (!r) return `<tr><td></td><td></td><td></td><td></td><td></td><td></td></tr>`;
+      if (r.head) return `<tr><td></td><td class="inv-head-code">${escapeHtml(r.head)}</td><td></td><td></td><td></td><td></td></tr>`;
+      const l = r.line;
+      const priced = l.unitPrice !== "" && l.unitPrice !== null && l.unitPrice !== undefined;
+      return `<tr><td class="c">${escapeHtml(monthDayText(l.date))}</td><td>${escapeHtml(l.name || "")}</td>
+        <td class="c">${escapeHtml(l.qty ?? "")}</td><td class="c">${escapeHtml(l.unit || "")}</td>
+        <td class="r">${priced ? num(l.unitPrice) : ""}</td><td class="r">${priced ? num(invAmount(l)) : ""}</td></tr>`;
+    }).join("");
+    const sums = pg.last ? `
+      <table class="inv-sum"><tbody>
+        <tr><td>小　　　計</td><td class="r">${num(pg.subtotal)}</td></tr>
+        <tr><td>消 費 税 <small>(10%)</small></td><td class="r">${num(invTax(pg.subtotal))}</td></tr>
+        <tr><td>合　　　計</td><td class="r">${num(pg.subtotal + invTax(pg.subtotal))}</td></tr>
+      </tbody></table>` : `<div class="inv-cont">次頁へつづく</div>`;
+    return `<div class="inv-detail" style="top:${top}mm">
+      <table class="inv-lines">
+        <colgroup><col style="width:18.5mm"><col style="width:83.1mm"><col style="width:13.8mm"><col style="width:9.2mm"><col style="width:27.7mm"><col style="width:32.3mm"></colgroup>
+        <thead><tr><th>月日</th><th>商品名</th><th>数量</th><th>位</th><th>単価</th><th>金額</th></tr></thead>
+        <tbody>${body}</tbody>
+      </table>${sums}</div>`;
+  };
+
+  const pageNo = (i) => `<div class="inv-pageno">
+      <div><span class="inv-page-label">PAGE</span><span class="inv-no">No.　${escapeHtml(no(i))}</span></div>
+      <div><span class="inv-page-label">(${i + 1}/${pages.length})</span><span class="inv-date">${escapeHtml(date)}</span></div>
+    </div>`;
+
+  return pages.map((pg, i) => {
+    if (i > 0) {
+      return `<div class="inv-page" data-page-margin="0">
+        ${pageNo(i)}
+        <div class="inv-site">${siteLabel(pg.site)}</div>
+        ${tableHtml(pg, 42.2)}
+      </div>`;
+    }
+    const banks = (inv.banks || []).length ? `
+      <div class="inv-banks-title">■　お振込先</div>
+      <table class="inv-bank-table"><colgroup><col style="width:27.7mm"><col style="width:27.7mm"><col style="width:11.5mm"><col style="width:30mm"><col style="width:36.9mm"></colgroup>
+        <thead><tr><th>銀行名</th><th>支店名</th><th>科目</th><th>口座番号</th><th>口座名義</th></tr></thead>
+        <tbody>${inv.banks.map((b) => `<tr><td>${escapeHtml(b.bank)}</td><td>${escapeHtml(b.branch)}</td><td>${escapeHtml(b.kind)}</td><td>${escapeHtml(b.number)}</td><td>${escapeHtml(b.holder)}</td></tr>`).join("")}</tbody>
+      </table>` : "";
+    return `<div class="inv-page" data-page-margin="0">
+      ${pageNo(0)}
+      <div class="inv-title">請　求　書</div>
+      <div class="inv-reg">▪ 登録番号　${INVOICE_REG_NO}</div>
+      <div class="inv-to"><span>${escapeHtml(inv.customerName || "")}</span><span>御中</span></div>
+      <div class="inv-site inv-site-first">${siteLabel(pg.site)}</div>
+      <div class="inv-logo">${LOGO_HTML}</div>
+      ${inv.companySeal ? `<img class="inv-company-seal" src="${inv.companySeal}" alt="角印">` : ""}
+      <div class="inv-addr">${COMPANY.head.zip}<br>${COMPANY.head.address}<br>TEL ${COMPANY.head.tel}<br>FAX ${COMPANY.head.fax}</div>
+      <div class="inv-greet">毎度ありがとうございます。<br>下記のとおりご請求申し上げます。</div>
+      <table class="inv-summary"><colgroup><col style="width:32.3mm"><col style="width:32.3mm"><col style="width:36.9mm"><col style="width:41.5mm"><col style="width:41.5mm"></colgroup>
+        <thead><tr><th>前回ご請求額</th><th>ご入金額</th><th>繰越金額</th><th>今回お買上金額</th><th>今回ご請求額</th></tr></thead>
+        <tbody><tr><td>${num(prev)}</td><td>${num(paid)}</td><td>${num(carry)}</td><td>${num(purchase)}</td><td>${num(billed)}</td></tr></tbody>
+      </table>
+      ${tableHtml(pg, 108)}
+      <div class="inv-bottom">${banks}</div>
+      <div class="inv-staff-seal">${inv.staffSeal ? `<img src="${inv.staffSeal}" alt="担当者印">` : ""}</div>
+      ${inv.remarks ? `<div class="inv-remarks">${escapeHtml(inv.remarks).replace(/\n/g, "<br>")}</div>` : ""}
+    </div>`;
+  }).join("");
 }
 
 /* ---------- 印刷 ----------

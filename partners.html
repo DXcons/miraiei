@@ -49,12 +49,13 @@
       <b>正式名</b>が、画面の客先名・客先のカード・納品書と請求書の宛名に出ます。社名を直すときは、ここを直してください。<br>
       <b>呼び名</b>は、案件・注文書・書類を客先に結びつけるための内部の名前です。登録した後は変えられません（変えると、今までの案件とのつながりが切れるため）。新しく追加するときは、空欄なら正式名と同じになります。<br>
       別名は、書類によって表記がゆれる場合や、案件の客先名を略して入れた場合に「,」で区切って書きます。<br>
+      <b>拠点</b>は、納品書・請求書を拠点ごとに分ける客先（茅原ベルトなど）だけ入れます。書いた順が請求書のページの順です。案件の画面で拠点を選べるようになります。<br>
       <b>請求書の振込先</b>は、請求書をつくるときに最初からチェックが入る口座です（請求書の画面で変えられます）。どれもチェックしなければ、登録した口座すべてが入ります。
     </p>
     <table class="pt-table">
       <thead><tr>
         <th>正式名（画面・納品書・請求書に出る名前）</th><th>補足</th>
-        <th>品番の呼び方</th><th>別名（,区切り）</th><th>呼び名（変更不可）</th><th>請求書の振込先</th><th></th>
+        <th>品番の呼び方</th><th>別名（,区切り）</th><th>呼び名（変更不可）</th><th>拠点（請求書のページ順、,区切り）</th><th>請求書の振込先</th><th></th>
       </tr></thead>
       <tbody id="customerRows"></tbody>
     </table>
@@ -101,7 +102,7 @@
 <script src="js/firebase-config.js?v=20261014a"></script>
 <script src="js/common.js?v=20261110c"></script>
 <script src="js/pdf-store.js?v=20261014a"></script>
-<script src="js/case-store.js?v=20261204a"></script>
+<script src="js/case-store.js?v=20261204d"></script>
 <script>
   const PT_CODE_LABELS = ["品番", "注文番号"];
   let loaded = false;
@@ -123,6 +124,7 @@
       <td><select class="c-code">${PT_CODE_LABELS.map((l) => `<option${l === code ? " selected" : ""}>${l}</option>`).join("")}</select></td>
       <td>${ptInput("c-aliases", (c.aliases || []).filter((a) => a !== c.key).join(", "))}</td>
       <td>${keyCell}</td>
+      <td>${ptInput("c-sites", (c.sites || []).join(", "), "例：本社, 横浜支店, 湘南支店")}</td>
       <td><div class="pt-banks">${currentBanks.length ? currentBanks.map((b) => `<label><input type="checkbox" class="c-bank" value="${escapeHtml(b.id)}" ${(c.banks || []).includes(b.id) ? "checked" : ""}>${escapeHtml(b.bank)}</label>`).join("") : `<span class="pt-note">（口座の登録後）</span>`}</div></td>
       <td><button type="button" class="btn btn-ghost btn-sm" data-del>削除</button></td>
     </tr>`;
@@ -166,6 +168,7 @@
         codeLabel: val(tr, "c-code"),
         aliases: val(tr, "c-aliases").split(/[,、，]/),
         banks: Array.from(tr.querySelectorAll(".c-bank:checked")).map((el) => el.value),
+        sites: val(tr, "c-sites").split(/[,、，]/),
       };
     });
     const vendors = Array.from(document.querySelectorAll("#vendorRows tr")).map((tr) => ({

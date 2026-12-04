@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>案件 | 未来栄 図面管理システム</title>
-<link rel="stylesheet" href="css/style.css?v=20261204c">
+<link rel="stylesheet" href="css/style.css?v=20261204d">
 </head>
 <body>
 
@@ -178,6 +178,10 @@
       <div class="field" id="orderCustomerField">
         <label for="orderCustomer">客先名 <span class="req">必須</span></label>
         <input type="text" id="orderCustomer" autocomplete="off">
+      </div>
+      <div class="field" id="orderSiteField" hidden>
+        <label for="orderSite">客先の拠点（納品書・請求書を拠点ごとに分けます）</label>
+        <select id="orderSite"></select>
       </div>
       <div class="form-grid modal-form-grid">
         <div class="field">
@@ -421,9 +425,9 @@
 <script src="js/firebase-config.js?v=20261014a"></script>
 <script src="js/common.js?v=20261110c"></script>
 <script src="js/pdf-store.js?v=20261014a"></script>
-<script src="js/case-store.js?v=20261204a"></script>
+<script src="js/case-store.js?v=20261204d"></script>
 <script src="js/order-store.js?v=20261202a"></script>
-<script src="js/doc-store.js?v=20261130a"></script>
+<script src="js/doc-store.js?v=20261204d"></script>
 <script src="js/pdf-split.js?v=20261020a"></script>
 <script src="js/pdf-annotate.js?v=20261101a"></script>
 <script src="js/drawing-parts.js?v=20261204c"></script>
@@ -563,6 +567,7 @@
     document.getElementById("orderDueUnknown").checked = !!o && !o.dueDate;
     syncDueUnknown();
     setRadio("orderBranch", o ? o.branch : "");
+    renderSiteSelect(caseCustomerName(), o ? orderSiteOf(o) : "");
     // 進行中の案件は「進行中の案件を管理する」で登録されるので、ここで新しく登録するのは過去の案件
     setRadio("orderStatus", o ? o.status : "入金済み");
     document.getElementById("orderProduct").value = o ? o.productName || "" : defaultProductName();
@@ -571,6 +576,19 @@
     document.getElementById("orderInvoiceDate").value = o ? o.invoiceDate || "" : "";
     document.getElementById("orderNote").value = o ? o.note || "" : "";
     document.getElementById("orderModal").classList.add("open");
+  }
+
+  // 客先の拠点(茅原ベルトの横浜支店・湘南支店など。客先の設定で拠点を登録した客先だけ出す。2026-12-04)
+  function renderSiteSelect(customer, selected) {
+    const sites = customerSites(customerGroupOf(customer));
+    document.getElementById("orderSiteField").hidden = !sites.length;
+    const sel = document.getElementById("orderSite");
+    sel.innerHTML = sites.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("");
+    if (sites.length) sel.value = sites.includes(selected) ? selected : orderSiteOf({ customer, site: selected });
+  }
+
+  function readSite() {
+    return document.getElementById("orderSiteField").hidden ? "" : document.getElementById("orderSite").value;
   }
 
   function closeOrderModal() {
@@ -601,6 +619,7 @@
     const fields = {
       customer,
       caseCode: code,
+      site: readSite(),
       orderDate: document.getElementById("orderReceived").value,
       dueDate: document.getElementById("orderDueUnknown").checked ? "" : document.getElementById("orderDue").value,
       branch: branch ? branch.value : "",
@@ -953,7 +972,10 @@
   let dnLines = [];
 
   function openDnModal() {
-    document.getElementById("dnCustomer").value = CUSTOMER_FORMAL_NAMES[groupKey] || (ORDER && ORDER.customer) || "";
+    // 拠点のある客先(茅原ベルトなど)は、宛名に拠点名を添える(納品書は拠点ごと。2026-12-04 社長)
+    const dnSite = siteLabelForDoc(ORDER ? orderSiteOf(ORDER) : orderSiteOf({ customer: caseCustomerName() }));
+    document.getElementById("dnCustomer").value =
+      [CUSTOMER_FORMAL_NAMES[groupKey] || (ORDER && ORDER.customer) || "", dnSite].filter(Boolean).join("　");
     document.getElementById("dnIssueDate").value = todayText();
     document.getElementById("dnSlipNo").value = (ORDER && ORDER.orderNo) || "";
     fillAddrMarkSelect(document.getElementById("dnAddrMark"));

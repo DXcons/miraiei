@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>進行中の案件を管理する | 未来栄 図面管理システム</title>
-<link rel="stylesheet" href="css/style.css?v=20261204c">
+<link rel="stylesheet" href="css/style.css?v=20261204d">
 </head>
 <body>
 
@@ -89,6 +89,10 @@
         <label for="orderCustomer">客先名</label>
         <select id="orderCustomer"></select>
         <input type="text" id="orderCustomerManual" class="manual-input" placeholder="客先名を入力してください" autocomplete="off">
+      </div>
+      <div class="field" id="orderSiteField" hidden>
+        <label for="orderSite">客先の拠点（納品書・請求書を拠点ごとに分けます）</label>
+        <select id="orderSite"></select>
       </div>
 
       <div class="field">
@@ -318,16 +322,35 @@
           <input type="text" id="invNo" autocomplete="off">
         </div>
         <div class="field">
-          <label for="invAddrMark">住所の□（■に塗る）</label>
-          <select id="invAddrMark" title="本社・工場の住所の前の□を、黒く塗りつぶします"></select>
+          <label for="invCompanySeal">角印（ロゴの右）</label>
+          <select id="invCompanySeal" title="印影の登録で登録した印から選びます"></select>
+        </div>
+        <div class="field">
+          <label for="invStaffSeal">担当者印（右下の枠）</label>
+          <select id="invStaffSeal"></select>
         </div>
       </div>
-      <div class="filter-label" style="margin:6px 0 8px;">請求する品物 <span class="field-note">この客先・この月に出荷した品物です（一部だけ出荷した案件は、その月に出荷した部品だけ）。まだ請求していない行にチェックが入っています。名称・数量・単価・備考はここで直せます。</span></div>
+      <div class="filter-label" style="margin:6px 0 4px;">請求書の上の表 <span class="field-note">前回ご請求額は、売上表の先月分（この客先・税込）を入れています。ご入金額は入金を確かめて直してください。</span></div>
+      <div class="po-form inv-summary-form">
+        <div class="field">
+          <label for="invPrev">前回ご請求額</label>
+          <input type="number" id="invPrev">
+        </div>
+        <div class="field">
+          <label for="invPaid">ご入金額</label>
+          <input type="number" id="invPaid">
+        </div>
+        <div class="field">
+          <label>繰越金額 → 今回ご請求額</label>
+          <div id="invCarry" class="inv-carry"></div>
+        </div>
+      </div>
+      <div class="filter-label" style="margin:6px 0 8px;">請求する品物 <span class="field-note">この客先・この月に出荷した品物です（一部だけ出荷した案件は、その月に出荷した部品だけ）。まだ請求していない行にチェックが入っています。名称・数量・単価・品番はここで直せます。品番は請求書で品物の上の見出しになります。拠点のある客先は、拠点ごとにページを分けて印刷します。</span></div>
       <div id="invLoading" class="empty-state" hidden>品物を読み込んでいます…</div>
       <div class="table-wrap"><table class="po-lines" id="invLines"></table></div>
       <div class="po-line-actions"><span class="po-total" id="invTotal"></span></div>
       <div class="field" style="margin-top:12px;">
-        <label for="invRemarks">備考（請求書の下に印字します。空欄なら印字しません）</label>
+        <label for="invRemarks">備考（1枚目のいちばん下に印字します。空欄なら印字しません）</label>
         <textarea id="invRemarks" rows="2" placeholder="例：支払期限など"></textarea>
       </div>
       <div class="field">
@@ -352,10 +375,10 @@
 <script src="js/firebase-config.js?v=20261014a"></script>
 <script src="js/common.js?v=20261110c"></script>
 <script src="js/pdf-store.js?v=20261014a"></script>
-<script src="js/case-store.js?v=20261204a"></script>
+<script src="js/case-store.js?v=20261204d"></script>
 <script src="js/drawing-parts.js?v=20261204c"></script>
 <script src="js/order-store.js?v=20261202a"></script>
-<script src="js/doc-store.js?v=20261203a"></script>
+<script src="js/doc-store.js?v=20261204d"></script>
 <script src="js/pdf-split.js?v=20261020a"></script>
 <script src="js/pdf-annotate.js?v=20261101a"></script>
 <script>
@@ -1225,7 +1248,11 @@
     document.getElementById("invNo").value = "";
     document.getElementById("invRemarks").value = "";
     renderInvBanks(defaultBankIdsFor(group));
-    fillAddrMarkSelect(document.getElementById("invAddrMark"));
+    invSites = customerSites(group);
+    fillInvSeals();
+    document.getElementById("invPrev").value = "";
+    document.getElementById("invPaid").value = "";
+    showInvCarry();
     document.getElementById("invoiceKey").value = key;
     invLines = [];
     renderInvLines();
@@ -1251,17 +1278,21 @@
           orderId: o.id, rowId: r.id, checked: !isItemInvoiced(r, o), date: itemShipDate(r, o),
           billed: itemInvoiceDate(r, o),
           name: `${r.drawingNo || ""}　${r.productName || ""}`.trim(),
-          qty: r.qty || "", unit: "個", unitPrice: r.orderUnitPrice ?? "", note: o.caseCode || "",
+          qty: r.qty || "", unit: "個", unitPrice: r.orderUnitPrice ?? "", note: o.caseCode || "", site: orderSiteOf(o),
         }));
       } else {
         const date = shipDateOf(o);
         invLines.push({
           orderId: o.id, checked: o.status === "納品済み", date, billed: o.status === "納品済み" ? "" : (o.invoiceDate || "-"),
           name: [o.productName, o.caseCode].filter(Boolean).join("　") || "（品名なし）",
-          qty: 1, unit: "式", unitPrice: typeof o.amount === "number" ? o.amount : "", note: o.caseCode || "",
+          qty: 1, unit: "式", unitPrice: typeof o.amount === "number" ? o.amount : "", note: o.caseCode || "", site: orderSiteOf(o),
         });
       }
     });
+    // 前回ご請求額：売上表の先月分(この客先・税込)。全額入金されたものとして、ご入金額にも同じ額を入れておく
+    const prev = previousMonthBilled(cust, month);
+    document.getElementById("invPrev").value = prev || "";
+    document.getElementById("invPaid").value = prev || "";
     document.getElementById("invLoading").hidden = true;
     renderInvLines();
     modalUndoReset("invModal"); // 読み込みが終わった状態を出発点にする
@@ -1285,7 +1316,7 @@
 
   function renderInvLines() {
     document.getElementById("invLines").innerHTML = `
-      <thead><tr><th></th><th>出荷日</th><th>名称</th><th>数量</th><th>単位</th><th>単価</th><th>金額</th><th>備考欄</th></tr></thead>
+      <thead><tr><th></th><th>出荷日</th><th>名称</th><th>数量</th><th>単位</th><th>単価</th><th>金額</th><th>品番（見出し）</th>${invSites.length ? "<th>拠点</th>" : ""}</tr></thead>
       <tbody>${invLines.length ? invLines.map((l, i) => `
         <tr>
           <td><input type="checkbox" data-ii="${i}" data-ik="checked" ${l.checked ? "checked" : ""}></td>
@@ -1296,7 +1327,8 @@
           <td><input class="w-p" type="number" data-ii="${i}" data-ik="unitPrice" value="${escapeHtml(l.unitPrice)}"></td>
           <td class="num">${formatYen((Number(l.qty) || 0) * (Number(l.unitPrice) || 0))}</td>
           <td><input class="w-spec" type="text" data-ii="${i}" data-ik="note" value="${escapeHtml(l.note)}"></td>
-        </tr>`).join("") : `<tr><td colspan="8" class="doc-empty">品物がありません。</td></tr>`}</tbody>`;
+          ${invSites.length ? `<td><select data-ii="${i}" data-ik="site">${invSites.map((s) => `<option ${s === l.site ? "selected" : ""}>${escapeHtml(s)}</option>`).join("")}</select></td>` : ""}
+        </tr>`).join("") : `<tr><td colspan="9" class="doc-empty">品物がありません。</td></tr>`}</tbody>`;
     showInvTotal();
   }
 
@@ -1304,8 +1336,65 @@
     const s = invLines.filter((l) => l.checked).reduce((t, l) => t + (Number(l.qty) || 0) * (Number(l.unitPrice) || 0), 0);
     const tax = Math.floor(s * 0.1);
     document.getElementById("invTotal").textContent =
-      `合計 ${formatYen(s)}　消費税(10%) ${formatYen(tax)}　ご請求金額 ${formatYen(s + tax)}`;
+      `合計 ${formatYen(s)}　消費税(10%) ${formatYen(tax)}　今回お買上金額 ${formatYen(s + tax)}`;
+    showInvCarry();
   }
+
+  /* 請求書の拠点・印・上の表(2026-12-04) */
+  let invSites = [];   // この客先の拠点(並び順＝ページの順)。拠点の無い客先は []
+  let invSealList = [];
+
+  // 選んだ品物を拠点ごとにまとめる(拠点の順・その中は出荷日と品番の順)
+  function invPages(lines) {
+    const sorted = lines.slice().sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")) || String(a.note || "").localeCompare(String(b.note || ""), "ja"));
+    if (!invSites.length) return [{ site: "", lines: sorted }];
+    return invSites.map((site) => ({ site, lines: sorted.filter((l) => (invSites.includes(l.site) ? l.site : invSites[0]) === site) }))
+      .filter((p) => p.lines.length);
+  }
+
+  // 今回お買上金額(税込)。税は拠点ごとに計算する(ページごとに小計・消費税・合計を出すため)
+  function invPurchase(lines) {
+    return invPages(lines).reduce((t, p) => {
+      const s = p.lines.reduce((x, l) => x + (Number(l.qty) || 0) * (Number(l.unitPrice) || 0), 0);
+      return t + s + Math.floor(s * 0.1);
+    }, 0);
+  }
+
+  function showInvCarry() {
+    const prev = Number(document.getElementById("invPrev").value) || 0;
+    const paid = Number(document.getElementById("invPaid").value) || 0;
+    const purchase = invPurchase(invLines.filter((l) => l.checked));
+    document.getElementById("invCarry").textContent =
+      `繰越 ${formatYen(prev - paid)} ＋ 今回お買上 ${formatYen(purchase)} ＝ 今回ご請求額 ${formatYen(prev - paid + purchase)}`;
+  }
+
+  // 売上表の先月分(請求書を出した月がこの月の前の月のもの。この客先・税込)
+  function previousMonthBilled(cust, month) {
+    const [y, m] = month.split("-").map(Number);
+    if (!y || !m) return 0;
+    const prev = m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
+    const sum = salesEntries(orders, invCaseItems || []).filter((e) => e.month === prev && custKey(e.order) === cust)
+      .reduce((t, e) => t + (Number(e.amount) || 0), 0);
+    return sum ? sum + Math.floor(sum * 0.1) : 0;
+  }
+
+  const COMPANY_SEAL_KEY = "miraiei.companySeal";
+  async function fillInvSeals() {
+    invSealList = await loadSeals();
+    const opts = `<option value="">押さない</option>` + invSealList.map((s) => `<option value="${escapeHtml(s.name)}">${escapeHtml(s.name)}</option>`).join("");
+    const company = document.getElementById("invCompanySeal");
+    const staff = document.getElementById("invStaffSeal");
+    company.innerHTML = opts;
+    staff.innerHTML = opts;
+    let savedCompany = "";
+    try { savedCompany = localStorage.getItem(COMPANY_SEAL_KEY) || ""; } catch (e) { /* なくてもよい */ }
+    const has = (n) => invSealList.some((s) => s.name === n);
+    const guess = invSealList.find((s) => /角印|社印|会社/.test(s.name));
+    company.value = has(savedCompany) ? savedCompany : guess ? guess.name : "";
+    staff.value = has(lastSealName()) ? lastSealName() : "";
+  }
+
+  const sealImageByName = (name) => (invSealList.find((s) => s.name === name) || {}).image || "";
 
   async function printInvoice() {
     const lines = invLines.filter((l) => l.checked);
@@ -1314,17 +1403,21 @@
     if (noPrice && !confirm(`単価が空欄の行が${noPrice}件あります（金額が空欄で印刷されます）。このまま印刷しますか？`)) return;
     const issueDate = document.getElementById("invIssueDate").value;
     const [month] = document.getElementById("invoiceKey").value.split("\t");
-    const addrMark = document.getElementById("invAddrMark").value;
-    rememberAddrMark(addrMark);
+    const companySeal = document.getElementById("invCompanySeal").value;
+    const staffSeal = document.getElementById("invStaffSeal").value;
+    try { localStorage.setItem(COMPANY_SEAL_KEY, companySeal); } catch (e) { /* 覚えられなくても印刷はできる */ }
+    rememberSealName(staffSeal);
     printDocument(invoiceHtml({
-      addrMark,
       customerName: document.getElementById("invCustomer").value.trim(),
       issueDate,
       invoiceNo: document.getElementById("invNo").value.trim(),
-      periodLabel: `${monthLabel(month)}出荷分`,
+      companySeal: sealImageByName(companySeal),
+      staffSeal: sealImageByName(staffSeal),
+      prevBilled: Number(document.getElementById("invPrev").value) || 0,
+      paid: Number(document.getElementById("invPaid").value) || 0,
       remarks: document.getElementById("invRemarks").value.trim(),
       banks: PARTNER_BANKS.filter((b) => document.querySelector(`#invBanks [data-bank="${CSS.escape(b.id)}"]`)?.checked),
-      lines,
+      pages: invPages(lines),
     }), "portrait");
 
     // 印刷に載せた部品を請求済みにする。案件は、部品が全部請求済みになったら「請求済み」にして請求日を入れる
@@ -1373,7 +1466,15 @@
     numCell.textContent = formatYen((Number(l.qty) || 0) * (Number(l.unitPrice) || 0));
     showInvTotal();
   });
+  document.getElementById("invPrev").addEventListener("input", showInvCarry);
+  document.getElementById("invPaid").addEventListener("input", showInvCarry);
   document.getElementById("invLines").addEventListener("change", (ev) => {
+    const siteSel = ev.target.closest('[data-ik="site"]');
+    if (siteSel) {
+      invLines[Number(siteSel.dataset.ii)].site = siteSel.value;
+      showInvTotal();
+      return;
+    }
     const el = ev.target.closest('[data-ik="checked"]');
     if (!el) return;
     invLines[Number(el.dataset.ii)].checked = el.checked;
@@ -1408,6 +1509,19 @@
     select.value = inList ? (selected || "") : MANUAL_VALUE;
     manual.value = inList ? "" : selected;
     syncCustomerManual();
+  }
+
+  // 客先の拠点(茅原ベルトの横浜支店・湘南支店など。客先の設定で拠点を登録した客先だけ出す。2026-12-04)
+  function renderSiteSelect(customer, selected) {
+    const sites = customerSites(customerGroupOf(customer));
+    document.getElementById("orderSiteField").hidden = !sites.length;
+    const sel = document.getElementById("orderSite");
+    sel.innerHTML = sites.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("");
+    if (sites.length) sel.value = sites.includes(selected) ? selected : orderSiteOf({ customer, site: selected });
+  }
+
+  function readSite() {
+    return document.getElementById("orderSiteField").hidden ? "" : document.getElementById("orderSite").value;
   }
 
   function syncCustomerManual() {
@@ -1457,6 +1571,7 @@
     setRadio("orderMake", order ? order.makeType || "" : "");
     // 新しく登録するときは、いま開いている客先を最初から選んでおく
     renderCustomerSelect(order ? order.customer : "");
+    renderSiteSelect(readCustomer(), order ? orderSiteOf(order) : "");
     document.getElementById("orderReceived").value = order ? order.orderDate || orderReceivedDate(order) : todayText();
     document.getElementById("orderNoInput").value = order ? order.orderNo || "" : "";
     document.getElementById("orderProduct").value = order ? order.productName || "" : "";
@@ -1531,6 +1646,7 @@
       dueDate: document.getElementById("orderDueUnknown").checked ? "" : document.getElementById("orderDue").value,
       branch: branch ? branch.value : "",
       customer: readCustomer(),
+      site: readSite(),
       productName: document.getElementById("orderProduct").value.trim(),
       caseCode: document.getElementById("orderCaseCode").value.trim(),
       orderDate: document.getElementById("orderReceived").value,
@@ -2273,6 +2389,7 @@
   document.getElementById("orderDeleteBtn").addEventListener("click", removeOrder);
   document.getElementById("orderCustomer").addEventListener("change", () => {
     syncCustomerManual();
+    renderSiteSelect(readCustomer(), readSite());
     if (document.getElementById("orderCustomer").value === MANUAL_VALUE) {
       document.getElementById("orderCustomerManual").focus();
     }

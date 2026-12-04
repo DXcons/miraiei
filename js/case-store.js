@@ -50,6 +50,8 @@ function normalizePartners(raw) {
       codeLabel: str(c.codeLabel) || "品番",
       aliases: (Array.isArray(c.aliases) ? c.aliases : []).map(str).filter(Boolean),
       banks: (Array.isArray(c.banks) ? c.banks : []).map(str).filter(Boolean), // 請求書の振込先(口座のid)。空＝全部
+      // 客先の拠点(本社・横浜支店など)。並び順＝請求書のページの順。納品書・請求書は拠点ごとに分ける(2026-12-04 社長)
+      sites: Array.from(new Set((Array.isArray(c.sites) ? c.sites : []).map(str).filter(Boolean))),
     }))
     .filter((c) => c.key && c.key !== CASE_OTHER_GROUP);
   const vendors = (raw && Array.isArray(raw.vendors) ? raw.vendors : [])
@@ -78,12 +80,38 @@ function defaultBankIdsFor(groupKey) {
   return ids.length ? ids : PARTNER_BANKS.map((b) => b.id);
 }
 
+/* 客先の拠点(2026-12-04 社長「納品書・請求書は茅原ベルトの拠点ごとに分ける」)。
+   客先の設定(partners.html)の sites に並べた順が、請求書のページの順。
+   案件は site に拠点を持つ。入っていなければ、客先名に拠点の名前(「横浜支店」なら「横浜」)が
+   含まれていればその拠点、なければ最初の拠点とみなす。拠点の無い客先は "" */
+function customerSites(groupKey) {
+  const g = CASE_CUSTOMER_GROUPS.find((x) => x.key === groupKey);
+  return g && Array.isArray(g.sites) ? g.sites : [];
+}
+
+const siteCore = (site) => String(site || "").replace(/(支店|営業所|事業所|出張所|本社|工場)$/, "");
+
+function orderSiteOf(order) {
+  if (!order) return "";
+  const sites = customerSites(customerGroupOf(order.customer));
+  if (!sites.length) return "";
+  if (order.site && sites.includes(order.site)) return order.site;
+  const name = normalizeCustomerName(order.customer);
+  const hit = sites.find((s) => siteCore(s) && name.includes(normalizeCustomerName(siteCore(s))));
+  return hit || sites[0];
+}
+
+// 書類の宛名に添える拠点名(本社は添えない)
+function siteLabelForDoc(site) {
+  return site && site !== "本社" ? site : "";
+}
+
 // 読み込んだ内容を、各ページが参照している配列に反映する(配列そのものは差し替えない)
 function applyPartners(partners) {
   const p = normalizePartners(partners);
   CASE_CUSTOMER_GROUPS.length = 0;
   p.customers.forEach((c) => CASE_CUSTOMER_GROUPS.push({
-    key: c.key, label: c.label, sub: c.sub, codeLabel: c.codeLabel, formalName: c.formalName, banks: c.banks,
+    key: c.key, label: c.label, sub: c.sub, codeLabel: c.codeLabel, formalName: c.formalName, banks: c.banks, sites: c.sites,
     aliases: Array.from(new Set([c.key, c.label, ...c.aliases])),
   }));
   CASE_CUSTOMER_GROUPS.push(CASE_OTHER_INFO);
