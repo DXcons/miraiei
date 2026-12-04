@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>進行中の案件を管理する | 未来栄 図面管理システム</title>
-<link rel="stylesheet" href="css/style.css?v=20261204e">
+<link rel="stylesheet" href="css/style.css?v=20261204f">
 </head>
 <body>
 
@@ -27,6 +27,7 @@
 <main class="page page-wide">
   <div class="breadcrumb" id="breadcrumb"><a href="home.html">ホーム</a> ＞ 進行中の案件を管理する</div>
   <div class="page-toolbar">
+    <button type="button" class="btn btn-secondary btn-sm" id="addQuoteBtnTop" title="Outlookのメールから、依頼主と図面を読み取って登録します">✉ 見積もり依頼を登録する</button>
     <button type="button" class="btn btn-primary btn-sm" id="addBtnTop">＋ 新しい案件を登録する</button>
   </div>
   <h1 class="page-title" id="pageTitle">進行中の案件を管理する</h1>
@@ -43,6 +44,17 @@
       <div class="field" style="margin-bottom:0;">
         <label for="shipCustomer">客先</label>
         <select id="shipCustomer"><option value="">すべて</option></select>
+      </div>
+    </div>
+    <!-- 過去に見送った案件：客先の名前と、見送った年月でさがす(2026-12-04) -->
+    <div class="form-grid ship-filter" id="lostFilterBlock" style="display:none">
+      <div class="field" style="margin-bottom:0;">
+        <label for="lostSearch">客先の名前（紹介元・担当者でも）</label>
+        <input type="search" id="lostSearch" placeholder="名前の一部" autocomplete="off">
+      </div>
+      <div class="field" style="margin-bottom:0;">
+        <label for="lostMonth">見送った年月</label>
+        <select id="lostMonth"><option value="">すべて</option></select>
       </div>
     </div>
     <!-- 以前の絞り込み・件数表示。画面には出さない。処理の互換のため要素だけ残している -->
@@ -73,6 +85,45 @@
       <button type="button" class="modal-close" id="orderModalClose" title="閉じる">&times;</button>
     </div>
     <div class="modal-body">
+      <!-- 見積もり依頼(2026-12-04)：メールから依頼主・紹介元・図面を読み取る -->
+      <div id="quoteBlock" class="quote-block" hidden>
+        <div class="field" id="quoteMailField">
+          <label>見積もり依頼のメール（Outlookで「名前を付けて保存」した .msg、または .eml）</label>
+          <div class="dropzone docs-dropzone" id="quoteMailDrop">
+            <div class="dropzone-main">ここにメールをドラッグ＆ドロップ</div>
+            <div class="dropzone-sub">Outlookのメールを、この枠に直接ドラッグしても入ります（うまくいかないときは、いったんデスクトップに保存してから）</div>
+            <label class="btn btn-secondary">
+              メールを選ぶ
+              <input type="file" id="quoteMailInput" accept=".msg,.eml" hidden>
+            </label>
+          </div>
+          <div id="quoteMailResult" class="quote-mail-result" hidden></div>
+        </div>
+        <div class="form-grid modal-form-grid">
+          <div class="field">
+            <label for="quoteRequester">依頼主の担当者</label>
+            <input type="text" id="quoteRequester" autocomplete="off" placeholder="例：山田 太郎">
+          </div>
+          <div class="field">
+            <label for="quoteRequesterEmail">担当者のメールアドレス</label>
+            <input type="text" id="quoteRequesterEmail" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="quoteIntroducer">紹介元（依頼を転送してきた客先）</label>
+            <input type="text" id="quoteIntroducer" list="quoteIntroducerList" autocomplete="off" placeholder="直接の依頼なら空欄">
+            <datalist id="quoteIntroducerList"></datalist>
+          </div>
+          <div class="field">
+            <label for="quoteIntroducerPerson">紹介元の担当者</label>
+            <input type="text" id="quoteIntroducerPerson" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="quoteRequestDate">依頼を受けた日</label>
+            <input type="date" id="quoteRequestDate">
+          </div>
+        </div>
+      </div>
+
       <!-- 上：出荷待ちの表に出る項目を、表の列と同じ順(納期・客先・品名／品番・部品の総数・区分・外注次加工)に並べる。
            表に出ない項目は「＋ その他の項目」にまとめて隠している。
            必須の項目は無し(空のまま保存して、あとで埋めてもよい) -->
@@ -377,7 +428,7 @@
 <script src="js/pdf-store.js?v=20261014a"></script>
 <script src="js/case-store.js?v=20261204d"></script>
 <script src="js/drawing-parts.js?v=20261204c"></script>
-<script src="js/order-store.js?v=20261204e"></script>
+<script src="js/order-store.js?v=20261204f"></script>
 <script src="js/doc-store.js?v=20261204d"></script>
 <script src="js/pdf-split.js?v=20261020a"></script>
 <script src="js/pdf-annotate.js?v=20261101a"></script>
@@ -418,6 +469,9 @@
                note: "納品前の案件です。納期が近い順に並べます。" },
     shipped: { label: "出荷済み", icon: "🚚", test: (o) => shipMonthsOf(o).length > 0,
                note: "出荷した月ごとのフォルダに入ります。客先ごとに、月1枚の請求書をつくります。" },
+    // 見積もりで「見送り」にした案件(2026-12-04)。一覧からは消え、ここに残る
+    lost: { label: "過去に見送った案件", icon: "🗃️", test: (o) => isLostOrder(o),
+            note: "見積もりで見送った案件です。客先の名前と、見送った年月でさがせます。" },
   };
 
   const NAV = (() => {
@@ -441,7 +495,7 @@
   const viewUrl = (view) => navUrl({ view });
 
   // 一覧表を出す画面か(出荷待ち、または出荷済みの月を開いたとき)
-  const isListLevel = () => NAV.view === "pending" || (NAV.view === "shipped" && !!NAV.month);
+  const isListLevel = () => NAV.view === "pending" || NAV.view === "lost" || (NAV.view === "shipped" && !!NAV.month);
 
   /* ---------- 客先・出荷した月 ----------
      客先は、CAM'S・伸栄・DIDのような客先グループ(customerGroupOf)でまとめる(請求書も客先ごと)。
@@ -612,7 +666,10 @@
           const all = orders.filter(v.test);
           let summary;
           if (key === "pending") {
-            summary = all.length ? `${all.length}件` : "案件はありません";
+            const quotes = all.filter(isQuoteOrder).length;
+            summary = all.length ? `${all.length}件${quotes ? `（うち見積もり中 ${quotes}件）` : ""}` : "案件はありません";
+          } else if (key === "lost") {
+            summary = all.length ? `${all.length}件` : "見送った案件はありません";
           } else {
             const unbilled = countUnbilled(all);
             summary = unbilled ? `<span class="due-late">請求書がまだの案件：${unbilled}件</span>` : "請求書がまだの案件はありません";
@@ -645,14 +702,66 @@
   }
 
   function filteredOrders() {
+    if (NAV.view === "lost") {
+      const q = normalizeCustomerName(document.getElementById("lostSearch").value);
+      const month = document.getElementById("lostMonth").value;
+      return listBaseOrders().filter((o) =>
+        (!q || [customerDisplayName(o.customer), o.customer, o.introducer, o.requesterName].some((t) => normalizeCustomerName(t).includes(q))) &&
+        (!month || lostMonthOf(o) === month));
+    }
     const cust = document.getElementById("shipCustomer").value;
     return listBaseOrders().filter((o) => !cust || custKey(o) === cust);
+  }
+
+  /* ---------- 見積もり(2026-12-04) ---------- */
+  const lostDateOf = (o) => o.lostDate || o.updatedAtText?.slice(0, 10).replace(/\//g, "-") || "";
+  const lostMonthOf = (o) => lostDateOf(o).slice(0, 7);
+
+  function refreshLostFilters() {
+    const sel = document.getElementById("lostMonth");
+    const prev = sel.value;
+    const months = Array.from(new Set(orders.filter(isLostOrder).map(lostMonthOf).filter(Boolean))).sort().reverse();
+    sel.innerHTML = `<option value="">すべて</option>` + months.map((m) => `<option value="${m}">${monthLabel(m)}</option>`).join("");
+    if (months.includes(prev)) sel.value = prev;
+  }
+
+  // 客先の欄の下に出す、依頼主の担当者と紹介元
+  function quoteWhoHtml(o) {
+    const parts = [];
+    if (o.requesterName) parts.push(`担当：${escapeHtml(o.requesterName)}`);
+    if (o.introducer) parts.push(`紹介：${escapeHtml(o.introducer)}`);
+    return parts.length ? `<span class="quote-who">${parts.join("　")}</span>` : "";
+  }
+
+  function lostTableHtml(list) {
+    return `
+      <div class="table-wrap">
+        <table class="data-table order-table lost-table">
+          <thead><tr><th>見送った日</th><th>客先</th><th>品名／品番</th><th>依頼を受けた日</th><th>見送りの理由</th><th></th></tr></thead>
+          <tbody>${list.map((o) => `
+            <tr>
+              <td>${escapeHtml(formatOrderDate(lostDateOf(o)))}</td>
+              <td class="order-customer">${escapeHtml(customerDisplayName(o.customer) || "（客先なし）")}${quoteWhoHtml(o)}</td>
+              <td class="order-product">${escapeHtml([o.productName, o.caseCode].filter(Boolean).join(" ／ ")) || `<span class="text-muted">—</span>`}</td>
+              <td>${escapeHtml(formatOrderDate(o.quoteRequestDate || ""))}</td>
+              <td class="lost-reason">${escapeHtml(o.lostReason || "")}</td>
+              <td class="order-actions">
+                <div class="icon-actions">
+                  <button type="button" class="icon-btn" data-docs="${o.id}" title="書類を確認する">📂<span>書類${docCount(o) ? docCount(o) : ""}</span></button>
+                  <button type="button" class="icon-btn" data-unlose="${o.id}" title="見積もり中に戻す（出荷待ちの一覧に戻ります）">↩<span>戻す</span></button>
+                  <button type="button" class="icon-btn" data-edit="${o.id}" title="編集">✏️<span>編集</span></button>
+                </div>
+              </td>
+            </tr>`).join("")}</tbody>
+        </table>
+      </div>`;
   }
 
   const dueKey = (o) => o.dueDate || "9999-99-99"; // 納期未定は最後
 
   // 出荷待ち：納期が近い順。出荷済み：最近の納期が上。
   function sortOrders(list) {
+    if (NAV.view === "lost") return list.slice().sort((a, b) => lostDateOf(b).localeCompare(lostDateOf(a)));
     return list.slice().sort((a, b) => NAV.view === "pending"
       ? dueKey(a).localeCompare(dueKey(b))
       : dueKey(b).localeCompare(dueKey(a)));
@@ -890,7 +999,7 @@
         <td class="${late ? "due-late" : ""}">
           ${escapeHtml(formatDueDate(o.dueDate))}${late ? `<span class="late-mark">納期超過</span>` : ""}
         </td>
-        <td class="order-customer">${escapeHtml(customerDisplayName(o.customer))}</td>
+        <td class="order-customer">${isQuoteOrder(o) ? `<span class="quote-badge" title="見積もりの段階の案件です。右の「受注」「見送り」で決めます">見積</span>` : ""}${escapeHtml(customerDisplayName(o.customer))}${isQuoteOrder(o) ? quoteWhoHtml(o) : ""}</td>
         <td class="order-product">${[escapeHtml(o.productName || ""), code].filter(Boolean).join(" ／ ") || `<span class="text-muted">—</span>`}${shipBadge}${lastActivityHtml(o)}</td>
         <td class="count-cell">${countCellHtml(o)}</td>
         <td class="make-cell">${makeCellHtml(o)}</td>
@@ -899,7 +1008,10 @@
         </td>` : `<td>${invoiceCell}</td>`}
         <td class="order-actions">
           <div class="icon-actions">
-            ${pending
+            ${pending && isQuoteOrder(o)
+              ? `<button type="button" class="icon-btn is-primary" data-win="${o.id}" title="受注した（ふつうの案件にする）">✅<span>受注</span></button>
+                 <button type="button" class="icon-btn is-lose" data-lose="${o.id}" title="見送った（一覧から外し、「過去に見送った案件」に残す）">🚫<span>見送り</span></button>`
+              : pending
               ? `<button type="button" class="icon-btn is-primary" data-ship="${o.id}" title="出荷完了（出荷済みに移す）">🚚<span>出荷</span></button>`
               : isShipped(o.status)
                 ? `<button type="button" class="icon-btn" data-unship="${o.id}" title="出荷待ちに戻す">↩<span>戻す</span></button>`
@@ -954,6 +1066,10 @@
     }
 
     const today = todayText();
+    if (NAV.view === "lost") {
+      area.innerHTML = `<div class="card" style="padding:0;">${lostTableHtml(list)}</div>`;
+      return;
+    }
     if (NAV.view === "pending") {
       area.innerHTML = `<div class="card" style="padding:0;">${orderTableHtml(list, today)}</div>`;
       return;
@@ -1016,6 +1132,10 @@
       profitPos = null;
     }
     refreshShipFilters();
+    refreshLostFilters();
+    // .form-grid の display が hidden を上書きするので、style で切り替える
+    document.getElementById("shipFilterBlock").style.display = NAV.view === "lost" ? "none" : "";
+    document.getElementById("lostFilterBlock").style.display = NAV.view === "lost" ? "" : "none";
     renderNav();
     renderOrders();
   }
@@ -1099,6 +1219,34 @@
     const invBtn = ev.target.closest("[data-invoice]");
     if (invBtn) {
       openInvoice(invBtn.dataset.invoice);
+      return;
+    }
+    // 見積もり：受注 → ふつうの案件(製作中)にする。受注日・受注№が空なら今日・自動の番号を入れる
+    const winBtn = ev.target.closest("[data-win]");
+    if (winBtn) {
+      const order = orders.find((o) => o.id === winBtn.dataset.win);
+      if (order && confirm(`「${customerDisplayName(order.customer)}／${order.productName || order.caseCode || ""}」を受注しましたか？\nふつうの案件（出荷待ち）になります。`)) {
+        const extra = { orderDate: order.orderDate || todayText() };
+        if (!order.orderNo) extra.orderNo = nextOrderNo(orders, extra.orderDate);
+        changeStatus(order.id, "製作中", `「${customerDisplayName(order.customer)}」を受注にしました`, extra);
+      }
+      return;
+    }
+    // 見積もり：見送り → 一覧から外し、「過去に見送った案件」に残す(理由は任意)
+    const loseBtn = ev.target.closest("[data-lose]");
+    if (loseBtn) {
+      const order = orders.find((o) => o.id === loseBtn.dataset.lose);
+      if (!order) return;
+      const reason = prompt(`「${customerDisplayName(order.customer)}／${order.productName || order.caseCode || ""}」を見送りにします。\n一覧から外れ、「過去に見送った案件」に残ります。\n\n見送りの理由（任意。空のままでもOK）`, "");
+      if (reason === null) return;
+      changeStatus(order.id, LOST_STATUS, `「${customerDisplayName(order.customer)}」を見送りにしました（過去に見送った案件に残ります）`, { lostDate: todayText(), lostReason: reason.trim() })
+        .then(() => { refreshLostFilters(); renderNav(); renderOrders(); });
+      return;
+    }
+    const unloseBtn = ev.target.closest("[data-unlose]");
+    if (unloseBtn) {
+      changeStatus(unloseBtn.dataset.unlose, QUOTE_STATUS, "見積もり中に戻しました（出荷待ちの一覧に出ます）", { lostDate: "", lostReason: "" })
+        .then(() => { refreshLostFilters(); renderOrders(); });
       return;
     }
     const shipBtn = ev.target.closest("[data-ship]");
@@ -1577,11 +1725,16 @@
     document.querySelectorAll(`input[name="${name}"]`).forEach((el) => (el.checked = el.value === value));
   }
 
-  function openOrderModal(id) {
+  function openOrderModal(id, mode) {
     const order = id ? orders.find((o) => o.id === id) : null;
     editingId = order ? order.id : null;
+    // 見積もり依頼の欄は、見積もりとして登録するとき・見積もり中や見送った案件・見積もりから受注した案件で出す
+    quoteMode = mode === "quote" || (!!order && (isQuoteOrder(order) || isLostOrder(order) || !!order.quoteRequestDate || !!order.requesterName || !!order.introducer));
+    fillQuoteBlock(order);
 
-    document.getElementById("orderModalTitle").textContent = order ? "案件を編集" : "新しい案件を登録する";
+    document.getElementById("orderModalTitle").textContent = order
+      ? (isQuoteOrder(order) ? "見積もり依頼を編集" : "案件を編集")
+      : (mode === "quote" ? "見積もり依頼を登録する" : "新しい案件を登録する");
     document.getElementById("orderDeleteBtn").style.visibility = order ? "visible" : "hidden";
 
     document.getElementById("orderDue").value = order ? order.dueDate || "" : "";
@@ -1686,7 +1839,104 @@
       countOutsource: numOrNull("orderCountOutsource"),
       outShipTo: document.getElementById("orderOutShipTo").value.trim(),
       salesStaff: document.getElementById("orderSalesStaff").value.trim(),
+      ...(quoteMode ? readQuoteBlock() : {}),
     };
+  }
+
+  /* ---------- 見積もり依頼(2026-12-04) ----------
+     メール(.msg/.eml)から依頼主・紹介元・図面を読み取り、登録画面に入れる(order-store.js の readQuoteRequestMail)。
+     読み取った内容は画面で直せる。メールそのものは「見積依頼メール」、添付の図面は「図面」として一緒に保存する */
+  let quoteMode = false;
+  let quoteMailFileName = "";
+
+  function fillQuoteBlock(order) {
+    document.getElementById("quoteBlock").hidden = !quoteMode;
+    document.getElementById("quoteMailResult").hidden = true;
+    document.getElementById("quoteMailResult").innerHTML = "";
+    quoteMailFileName = "";
+    const v = (k) => (order && order[k]) || "";
+    document.getElementById("quoteRequester").value = v("requesterName");
+    document.getElementById("quoteRequesterEmail").value = v("requesterEmail");
+    document.getElementById("quoteIntroducer").value = v("introducer");
+    document.getElementById("quoteIntroducerPerson").value = v("introducerPerson");
+    document.getElementById("quoteRequestDate").value = order ? v("quoteRequestDate") : todayText();
+    document.getElementById("quoteIntroducerList").innerHTML = customerList.map((n) => `<option value="${escapeHtml(n)}"></option>`).join("");
+  }
+
+  function readQuoteBlock() {
+    return {
+      requesterName: document.getElementById("quoteRequester").value.trim(),
+      requesterEmail: document.getElementById("quoteRequesterEmail").value.trim(),
+      introducer: document.getElementById("quoteIntroducer").value.trim(),
+      introducerPerson: document.getElementById("quoteIntroducerPerson").value.trim(),
+      quoteRequestDate: document.getElementById("quoteRequestDate").value,
+    };
+  }
+
+  // 読み取った会社名が、登録済みの客先(別名を含む)なら、その客先の名前(一覧の表記)にする
+  function knownCustomerName(company) {
+    if (!company) return "";
+    const g = customerGroupOf(company);
+    if (g === CASE_OTHER_GROUP) return "";
+    return customerList.find((n) => customerGroupOf(n) === g) || groupLabel(g);
+  }
+
+  async function readQuoteMail(file) {
+    const box = document.getElementById("quoteMailResult");
+    box.hidden = false;
+    box.innerHTML = "メールを読み取っています…";
+    let mail;
+    try {
+      mail = await parseMailFile(file, file.name);
+    } catch (err) {
+      console.error("メールを読み取れませんでした", err);
+      box.innerHTML = `<span class="due-late">メールを読み取れませんでした（${escapeHtml(err.message || "")}）。.msg か .eml のファイルか確かめてください。</span>`;
+      return;
+    }
+    const r = readQuoteRequestMail(mail, orders);
+    // 客先：登録済みの客先なら一覧から選び、初めての客先なら手入力の欄に会社名を入れる
+    const known = knownCustomerName(r.company);
+    renderCustomerSelect(known || r.company || "");
+    renderSiteSelect(readCustomer(), "");
+    document.getElementById("quoteRequester").value = r.person || "";
+    document.getElementById("quoteRequesterEmail").value = r.email || "";
+    document.getElementById("quoteIntroducer").value = knownCustomerName(r.introducer) || r.introducer || "";
+    document.getElementById("quoteIntroducerPerson").value = r.introducerPerson || "";
+    if (mail.date && !isNaN(new Date(mail.date))) {
+      const d = new Date(mail.date);
+      document.getElementById("quoteRequestDate").value = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+    }
+    if (!document.getElementById("orderProduct").value.trim()) document.getElementById("orderProduct").value = r.subject || "";
+    // メールそのものと、添付の図面・その他の書類を、保存する書類に入れる(同じメールを2回入れたときは入れ直す)
+    newDocs = newDocs.filter((d) => !d.fromMail);
+    const asFile = (a) => new File([a.blob], a.name, { type: a.blob.type || (/\.pdf$/i.test(a.name) ? "application/pdf" : "") });
+    newDocs.push({ file, docType: "見積依頼メール", fromMail: true });
+    r.drawings.forEach((a) => newDocs.push({ file: asFile(a), docType: "図面", fromMail: true }));
+    r.others.forEach((a) => newDocs.push({ file: asFile(a), docType: "その他", fromMail: true }));
+    renderNewDocs();
+    quoteMailFileName = file.name;
+    const row = (label, value, note) => `<tr><th>${label}</th><td>${value ? escapeHtml(value) : `<span class="text-muted">読み取れませんでした</span>`}${note ? ` <span class="field-note">${note}</span>` : ""}</td></tr>`;
+    box.innerHTML = `
+      <div class="quote-mail-title">✉ 「${escapeHtml(mail.subject || "（件名なし）")}」から読み取りました。<span class="field-note">違っていたら、下の欄で直してください。</span></div>
+      <table class="quote-mail-table">
+        ${row("依頼主の会社", r.company, known ? "（登録済みの客先）" : r.company ? "（初めての客先：客先名に手入力で入れました）" : "")}
+        ${row("担当者", [r.person, r.email && `<${r.email}>`].filter(Boolean).join(" "))}
+        ${r.forwarded ? row("紹介元", [r.introducer, r.introducerPerson && `（${r.introducerPerson}）`].filter(Boolean).join(" "), "（転送されたメールなので、転送した人を紹介元にしました）") : ""}
+        ${row("添付の図面", r.drawings.map((a) => a.name).join("、"), r.drawings.length ? `（${r.drawings.length}件を「図面」として下の書類に入れました）` : "")}
+      </table>`;
+  }
+
+  function setupQuoteMail() {
+    const drop = document.getElementById("quoteMailDrop");
+    const take = (files) => {
+      const f = Array.from(files || []).find((x) => isMailFile(x.name));
+      if (f) readQuoteMail(f);
+      else if (files && files.length) toast("メール（.msg か .eml）を入れてください。");
+    };
+    document.getElementById("quoteMailInput").addEventListener("change", (ev) => { take(ev.target.files); ev.target.value = ""; });
+    ["dragenter", "dragover"].forEach((t) => drop.addEventListener(t, (ev) => { ev.preventDefault(); drop.classList.add("dragging"); }));
+    ["dragleave", "drop"].forEach((t) => drop.addEventListener(t, (ev) => { ev.preventDefault(); drop.classList.remove("dragging"); }));
+    drop.addEventListener("drop", (ev) => take(ev.dataTransfer.files));
   }
 
   function numOrNull(id) {
@@ -1866,11 +2116,19 @@
         if (same) {
           message = "この品番の案件はすでにあったので、書類をその案件に追加しました";
         } else {
+          if (quoteMode) {
+            // 見積もり依頼：受注日・受注№は「受注」を押したときに入れる
+            fields.status = QUOTE_STATUS;
+            fields.orderDate = "";
+            newOrderId = await addOrder(fields);
+            message = "見積もり依頼を登録しました（出荷待ちの一覧に「見積」として出ます）";
+          } else {
           // 受注№が空なら、受注日の月の次の番号を付ける
           if (!fields.orderNo) fields.orderNo = nextOrderNo(orders, fields.orderDate);
           fields.status = ORDER_STATUSES[0].value; // 新しい案件は出荷待ちから始まる
           newOrderId = await addOrder(fields);
           message = "案件を登録しました（出荷待ちに入ります）";
+          }
         }
       }
       // 書類は案件キー(客先グループ＋品番)に保存する。品番の無い昔の取引は取引そのものに
@@ -1930,7 +2188,7 @@
     onSaved: () => { invCaseItems = null; }, // 請求書の画面は読み直す
     drawingFiles: () => (currentDocsOrder() ? filesOfOrder(currentDocsOrder()).filter((f) => orderDocType(f) === "図面") : []),
     refFiles: () => (currentDocsOrder() ? filesOfOrder(currentDocsOrder())
-      .filter((f) => ["客先からの注文書", "注文メール"].includes(orderDocType(f))) : []),
+      .filter((f) => ["客先からの注文書", "注文メール", "見積依頼メール"].includes(orderDocType(f))) : []),
     allFiles: () => (currentDocsOrder() ? filesOfOrder(currentDocsOrder()) : []),
     viewFile: (id, page) => openViewer("file:" + id, page),
     request: () => {
@@ -2392,6 +2650,10 @@
 
   document.getElementById("filterStatus").addEventListener("change", renderOrders);
   document.getElementById("shipCustomer").addEventListener("change", renderOrders);
+  document.getElementById("lostSearch").addEventListener("input", renderOrders);
+  document.getElementById("lostMonth").addEventListener("change", renderOrders);
+  document.getElementById("addQuoteBtnTop").addEventListener("click", () => openOrderModal(null, "quote"));
+  setupQuoteMail();
   document.getElementById("reloadBtn").addEventListener("click", reload);
   document.getElementById("statusSummary").addEventListener("click", (ev) => {
     const btn = ev.target.closest("[data-summary]");

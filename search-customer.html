@@ -51,7 +51,7 @@
 <script src="js/common.js?v=20261110c"></script>
 <script src="js/pdf-store.js?v=20261014a"></script>
 <script src="js/case-store.js?v=20261204d"></script>
-<script src="js/order-store.js?v=20261204e"></script>
+<script src="js/order-store.js?v=20261204f"></script>
 <script>
   function renderCards(counts) {
     document.getElementById("customerGrid").innerHTML = CASE_CUSTOMER_GROUPS.map((g) => {
@@ -82,7 +82,8 @@
         (await fetchOrders()).filter((o) => o.caseCode).forEach((o) => {
           const g = customerGroupOf(o.customer);
           const set = (codes[g] = codes[g] || new Set());
-          if (isOrderClosed(o.status)) set.add(String(o.caseCode).trim());
+          // 見積もりで見送った案件(受注せず)は、過去の案件に数えない(2026-12-04)
+          if (isOrderClosed(o.status) && o.status !== "受注せず") set.add(String(o.caseCode).trim());
           else set.delete(String(o.caseCode).trim());
         });
       } catch (err) {

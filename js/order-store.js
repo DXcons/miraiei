@@ -237,7 +237,7 @@ const ORDER_FILE_COLLECTION = "orderFiles";
 
 // アップロードするときに選ぶ書類の種類
 // 「外注先からの検査書」は「その他」にまとめた(2026-10-28 ユーザー要望)
-const ORDER_UPLOAD_TYPES = ["客先からの注文書", "注文メール", "図面", "外注先からの見積もり", "その他"];
+const ORDER_UPLOAD_TYPES = ["客先からの注文書", "注文メール", "見積依頼メール", "図面", "外注先からの見積もり", "その他"];
 // 表示するときの種類(表示順)。以前の種類で保存した書類もまとめて出せるよう、昔の種類も残している。
 const ORDER_DOC_TYPES = [
   ...ORDER_UPLOAD_TYPES.filter((t) => t !== "その他"),
@@ -682,4 +682,114 @@ function receivableLedger(key, entries, recv, until) {
     lastBilled = billed;
   }
   return out;
+}
+
+/* ---------- 見積もり依頼(2026-12-04 ユーザー要望) ----------
+   見積もりの依頼は、たいていOutlookのメールで来る。メール(.msg/.eml)を登録すると、
+   依頼主(会社名・担当者・メールアドレス)と、添付の図面(PDF・画像)を読み取って登録画面に入れる。
+   既存の客先A社が、初めての客先B社からの依頼を転送してくることがある(紹介に近い)。
+   転送メールなら、元のメールの差出人を依頼主、転送した人の会社を紹介元にする。
+   見積もりの案件は status「見積もり中」。一覧の「受注」で製作中(ふつうの案件)、「見送り」で「受注せず」になり、
+   「過去に見送った案件」で見られる(lostDate・lostReason)。 */
+const QUOTE_STATUS = "見積もり中";
+const LOST_STATUS = "受注せず";
+const OWN_COMPANY_RE = /未来栄|ミライエイ|mirai-ei/i;
+
+const isQuoteOrder = (o) => !!o && o.status === QUOTE_STATUS;
+const isLostOrder = (o) => !!o && o.status === LOST_STATUS;
+
+// 「山田 太郎 <taro@example.co.jp>」→ { name, email }
+function splitPerson(text) {
+  const t = String(text || "").trim();
+  const m = /^(.*?)\s*[<＜]\s*([^>＞\s]+@[^>＞\s]+)\s*[>＞]\s*$/.exec(t);
+  if (m) return { name: m[1].replace(/^["'“]|["'”]$/g, "").trim(), email: m[2].trim() };
+  const e = /[\w.+-]+@[\w-]+(\.[\w-]+)+/.exec(t);
+  return { name: e ? t.replace(e[0], "").replace(/[<>＜＞()（）\[\]]/g, "").trim() : t, email: e ? e[0] : "" };
+}
+
+// 本文の行から会社名を探す(未来栄は除く)。後ろ(署名)にあるものを優先する
+const COMPANY_RE = /(?:株式会社|有限会社|合同会社)\s*[^\s　、。,，:：「」()（）<>]{1,20}|[^\s　、。,，:：「」()（）<>]{1,20}\s*(?:株式会社|有限会社|合同会社)|(?:㈱|㈲|\(株\)|（株）|\(有\)|（有）)\s*[^\s　、。,，:：「」()（）<>]{1,20}|[^\s　、。,，:：「」()（）<>]{1,20}\s*(?:㈱|㈲|\(株\)|（株）|\(有\)|（有）)/g;
+
+function findCompany(text, { last = true } = {}) {
+  const lines = String(text || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const hits = [];
+  lines.forEach((line) => {
+    if (OWN_COMPANY_RE.test(line) || /御中|様/.test(line)) return; // 宛名(未来栄 ○○様)は除く
+    const m = line.match(COMPANY_RE);
+    if (m) hits.push(m[0].replace(/\s+/g, " ").trim());
+  });
+  return hits.length ? (last ? hits[hits.length - 1] : hits[0]) : "";
+}
+
+// 転送・返信で引用された元のメールの見出し(差出人・From)を探す
+const FORWARD_MARK_RE = /^(?:-{2,}\s*(?:Original Message|Forwarded message|転送されたメッセージ|元のメッセージ)\s*-{2,}|_{5,})\s*$/im;
+const HEADER_FROM_RE = /^(?:From|差出人|送信者)\s*[:：]\s*(.+)$/im;
+
+function splitForwarded(text) {
+  const t = String(text || "");
+  const mark = FORWARD_MARK_RE.exec(t);
+  let idx = mark ? mark.index : -1;
+  const from = HEADER_FROM_RE.exec(mark ? t.slice(mark.index) : t);
+  if (!mark && from) idx = from.index;
+  if (idx < 0 || !from) return null;
+  return { top: t.slice(0, idx), quoted: t.slice(idx), from: from[1].trim() };
+}
+
+// 件名から「RE:」「FW:」「転送:」などを外す
+function cleanSubject(s) {
+  return String(s || "").replace(/^\s*((re|fw|fwd)\s*[:：]|転送\s*[:：]|返信\s*[:：]|\[[^\]]*\]\s*)+/i, "").trim();
+}
+
+// メールアドレスのドメインから、これまでの案件の客先を探す(紹介元・依頼主の手がかり)
+function customerByDomain(email, orders) {
+  const d = String(email || "").split("@")[1];
+  if (!d || /gmail|yahoo|outlook|hotmail|icloud|docomo|ezweb|softbank/i.test(d)) return "";
+  const hit = (orders || []).find((o) => [o.requesterEmail, o.introducerEmail].some((e) => String(e || "").toLowerCase().endsWith("@" + d.toLowerCase())));
+  if (!hit) return "";
+  return String(hit.requesterEmail || "").toLowerCase().endsWith("@" + d.toLowerCase()) ? hit.customer : hit.introducer || "";
+}
+
+/* メール(parseMailFile の結果)から、見積もり依頼の内容を読み取る。
+   → { company, person, email, introducer, introducerPerson, introducerEmail, forwarded, subject, drawings:[{name,blob}], others:[...] } */
+function readQuoteRequestMail(mail, orders) {
+  const text = mail.text || String(mail.html || "").replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div|tr)>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ");
+  const sender = splitPerson(mail.from);
+  const fwd = /^\s*(fw|fwd)\s*[:：]|^\s*転送/i.test(mail.subject || "") ? splitForwarded(text) : null;
+  const out = { subject: cleanSubject(mail.subject), forwarded: !!fwd, introducer: "", introducerPerson: "", introducerEmail: "" };
+  if (fwd && !OWN_COMPANY_RE.test(fwd.from)) {
+    // 転送：元のメールの差出人が依頼主、転送した人の会社が紹介元
+    const orig = splitPerson(fwd.from);
+    out.person = orig.name;
+    out.email = orig.email;
+    out.company = findCompany(fwd.quoted) || customerByDomain(orig.email, orders) || companyFromName(orig.name);
+    out.introducerPerson = sender.name;
+    out.introducerEmail = sender.email;
+    out.introducer = findCompany(fwd.top) || customerByDomain(sender.email, orders) || companyFromName(sender.name);
+  } else {
+    const body = (splitForwarded(text) || { top: text }).top; // 返信で引用された古いメールは見ない
+    out.person = sender.name;
+    out.email = sender.email;
+    out.company = findCompany(body) || customerByDomain(sender.email, orders) || companyFromName(sender.name);
+  }
+  out.person = personOnly(out.person, out.company);
+  out.introducerPerson = personOnly(out.introducerPerson, out.introducer);
+  // 本文に埋め込まれた署名のロゴなど(image001.png)は図面にしない
+  const inline = (a) => /^image\d+\.(png|jpe?g|gif)$/i.test(a.name);
+  const isDrawing = (a) => /\.(pdf|png|jpe?g|tiff?|gif|bmp|webp|dxf|dwg)$/i.test(a.name) && !inline(a);
+  out.drawings = (mail.attachments || []).filter(isDrawing);
+  out.others = (mail.attachments || []).filter((a) => !isDrawing(a) && !inline(a));
+  return out;
+}
+
+// 差出人の表示名に会社名が入っていれば取り出す(「山田太郎(○○工業株式会社)」など)
+function companyFromName(name) {
+  const m = String(name || "").match(COMPANY_RE);
+  return m ? m[0].trim() : "";
+}
+
+// 表示名から会社名を外して、担当者の名前だけにする
+function personOnly(name, company) {
+  let n = String(name || "");
+  if (company) n = n.replace(company, "");
+  return n.replace(COMPANY_RE, "").replace(/[()（）\[\]【】/／|｜]/g, " ").replace(/\s+/g, " ").trim();
 }
