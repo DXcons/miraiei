@@ -3955,8 +3955,8 @@ body:not(.make-mode) .make-only {
 .state-pill.state-other { background: #eef1f5; color: var(--text-light); border: 1px solid var(--border); }
 
 /* 外注次加工が「あり」の案件：欄と納期の入力欄を黄色に */
-.order-table td.next-check-cell.is-next-on { background: #fff4c2; }
-.next-check-cell.is-next-on .next-due-input { background: #fff4c2; border-color: #e3c34d; }
+/* 外注次加工ありのとき：セルの背景は白のまま、外注先への納期の欄だけ黄色(2026-12-04 ユーザー要望) */
+.next-check-cell.is-next-on input[data-next-due] { background: #fff4c2; border-color: #e3c34d; }
 
 /* ホームの準備中のカード(押せない・グレー)(2026-11-30 売上表) */
 .choice-card.is-disabled {
