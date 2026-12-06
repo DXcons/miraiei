@@ -428,7 +428,7 @@
 <script src="js/pdf-store.js?v=20261014a"></script>
 <script src="js/case-store.js?v=20261204d"></script>
 <script src="js/drawing-parts.js?v=20261204c"></script>
-<script src="js/order-store.js?v=20261204f"></script>
+<script src="js/order-store.js?v=20261206a"></script>
 <script src="js/doc-store.js?v=20261204d"></script>
 <script src="js/pdf-split.js?v=20261020a"></script>
 <script src="js/pdf-annotate.js?v=20261101a"></script>
@@ -2298,7 +2298,7 @@
     });
 
     filesOfOrder(order)
-      .sort((a, b) => (a.createdAtText || "").localeCompare(b.createdAtText || ""))
+      .sort(compareOrderFiles)
       .forEach((f) => {
         groups[orderDocType(f)].push({
           key: "file:" + f.id,

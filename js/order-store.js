@@ -251,6 +251,22 @@ function orderDocType(file) {
   return ORDER_DOC_TYPES.includes(t) ? t : "その他";
 }
 
+// 書類の並び順(2026-12-06 ユーザー要望)：PDFを分割した図面など、名前に「_p12」のようなページ番号があるものは
+// ページ番号順(p2, p10, p115 …)。それ以外は登録した順。
+function orderFilePageNo(f) {
+  const m = String(f.fileName || "").match(/_p(\d+)\.[a-z0-9]+$/i);
+  return m ? Number(m[1]) : null;
+}
+function compareOrderFiles(a, b) {
+  const pa = orderFilePageNo(a), pb = orderFilePageNo(b);
+  if (pa !== null && pb !== null) {
+    const base = (f) => String(f.fileName || "").replace(/_p\d+\.[a-z0-9]+$/i, "");
+    return base(a).localeCompare(base(b), "ja") || pa - pb ||
+      (a.createdAtText || "").localeCompare(b.createdAtText || "");
+  }
+  return (a.createdAtText || "").localeCompare(b.createdAtText || "");
+}
+
 /* ---------- 案件との対応 ----------
    取引(orders)は caseCode(品番。DIDは注文番号)を持ち、客先グループ＋品番で
    「過去の図面をさがす」の案件ページ(case-detail.html)と対応する。

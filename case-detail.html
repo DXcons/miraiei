@@ -426,7 +426,7 @@
 <script src="js/common.js?v=20261110c"></script>
 <script src="js/pdf-store.js?v=20261014a"></script>
 <script src="js/case-store.js?v=20261204d"></script>
-<script src="js/order-store.js?v=20261204f"></script>
+<script src="js/order-store.js?v=20261206a"></script>
 <script src="js/doc-store.js?v=20261204d"></script>
 <script src="js/pdf-split.js?v=20261020a"></script>
 <script src="js/pdf-annotate.js?v=20261101a"></script>
@@ -1169,7 +1169,7 @@
     const rowDrawings = ROWS.filter((r) => r.drawingId).length;
     const groups = {};
     ORDER_DOC_TYPES.forEach((t) => (groups[t] = []));
-    files.sort((a, b) => (a.createdAtText || "").localeCompare(b.createdAtText || ""))
+    files.sort(compareOrderFiles)
       .forEach((f) => groups[orderDocType(f)].push(f));
 
     const used = ORDER_DOC_TYPES.filter((t) => groups[t].length > 0);
