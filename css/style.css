@@ -3544,6 +3544,16 @@ body:not(.make-mode) .make-only {
   text-align: right;
 }
 
+/* 印刷のとき、ブラウザが付ける印刷日時・ページ名・URL・ページ番号を出さない(余白の枠を空で指定すると消える。2026-12-10 中田様要望) */
+@page {
+  @top-left { content: ""; }
+  @top-center { content: ""; }
+  @top-right { content: ""; }
+  @bottom-left { content: ""; }
+  @bottom-center { content: ""; }
+  @bottom-right { content: ""; }
+}
+
 /* 印刷するときは書類だけを出す */
 @media print {
   body.printing > *:not(#printArea) {

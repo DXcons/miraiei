@@ -747,6 +747,8 @@ function invoiceHtml(inv) {
 /* ---------- 印刷 ----------
    画面に「印刷用の書類」を重ねて表示し、ブラウザの印刷を呼ぶ。
    印刷の画面で「送信先：PDFに保存」を選べばPDFになる。 */
+const NO_BROWSER_HEADER = ["top-left", "top-center", "top-right", "bottom-left", "bottom-center", "bottom-right"].map((b) => `@${b} { content: ""; }`).join(" ");
+
 function printDocument(html, orientation) {
   let area = document.getElementById("printArea");
   if (!area) {
@@ -764,7 +766,8 @@ function printDocument(html, orientation) {
   // 余白はExcelの印刷の余白に合わせる(書類の data-page-margin)
   const page = area.querySelector("[data-page-margin]");
   const margin = page ? page.dataset.pageMargin : "8mm";
-  pageStyle.textContent = `@page { size: A4 ${orientation === "portrait" ? "portrait" : "landscape"}; margin: ${margin}; }`;
+  // 余白の枠(@top-left など)を空で指定すると、ブラウザが付ける印刷日時・ページ名・URL・ページ番号が出なくなる(2026-12-10 中田様要望)
+  pageStyle.textContent = `@page { size: A4 ${orientation === "portrait" ? "portrait" : "landscape"}; margin: ${margin}; ${NO_BROWSER_HEADER} }`;
   document.body.classList.add("printing");
   const done = () => {
     document.body.classList.remove("printing");
