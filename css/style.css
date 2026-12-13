@@ -1597,6 +1597,15 @@ footer.mock-footer {
 }
 
 /* 区分の2段目：CADデータの有無(2026-12-13) */
+.po-material-add {
+  margin-left: 10px;
+  font-size: 15.5px;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
 .po-vendor-add {
   margin-left: 8px;
   font-size: 0.9em;
