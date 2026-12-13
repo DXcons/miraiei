@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>客先・外注先の登録 | 未来栄 図面管理システム</title>
-<link rel="stylesheet" href="css/style.css?v=20261213c">
+<link rel="stylesheet" href="css/style.css?v=20261213d">
 <style>
   .pt-table { width: 100%; border-collapse: collapse; }
   .pt-table th { text-align: left; font-size: 0.85em; padding: 4px 6px; }
@@ -243,6 +243,15 @@
     try {
       render(await fetchPartners());
       loaded = true;
+      // 注文書の画面の「外注先の新規登録」から来たときは、外注先の空の行を足して名前の欄へ(2026-12-13)
+      if (new URLSearchParams(location.search).get("add") === "vendor") {
+        document.getElementById("addVendor").click();
+        const row = document.querySelector("#vendorRows tr:last-child");
+        row.scrollIntoView({ block: "center" });
+        const input = row.querySelector("input");
+        if (input) input.focus();
+        toast("外注先の行を足しました。名前などを入れて、下の「保存する」を押してください。保存したら、注文書のタブに戻ると宛先の候補に入ります。");
+      }
     } catch (err) {
       console.error(err);
       document.getElementById("saveStatus").textContent = "いまの登録内容を読み込めませんでした。再読み込みしてください。";

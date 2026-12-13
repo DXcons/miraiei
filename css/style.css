@@ -1597,6 +1597,12 @@ footer.mock-footer {
 }
 
 /* 区分の2段目：CADデータの有無(2026-12-13) */
+.po-vendor-add {
+  margin-left: 8px;
+  font-size: 0.9em;
+  font-weight: 700;
+}
+
 .make-cell .cad-line {
   display: block;
   margin-top: 6px;

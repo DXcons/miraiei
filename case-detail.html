@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>案件 | 未来栄 図面管理システム</title>
-<link rel="stylesheet" href="css/style.css?v=20261213c">
+<link rel="stylesheet" href="css/style.css?v=20261213d">
 </head>
 <body>
 
@@ -253,7 +253,7 @@
     <div class="modal-body">
       <div class="po-form">
         <div class="field">
-          <label for="poVendor">宛先（外注先） <span class="req">必須</span></label>
+          <label for="poVendor">宛先（外注先） <a href="partners.html?add=vendor" target="_blank" rel="noopener" class="text-link po-vendor-add" title="別のタブで「客先・外注先の登録」を開きます。登録して戻ると、宛先の候補に入ります">外注先の新規登録</a></label>
           <input type="text" id="poVendor" list="poVendorList" autocomplete="off">
           <datalist id="poVendorList"></datalist>
         </div>
@@ -427,7 +427,7 @@
 <script src="js/pdf-store.js?v=20261014a"></script>
 <script src="js/case-store.js?v=20261204d"></script>
 <script src="js/order-store.js?v=20261206a"></script>
-<script src="js/doc-store.js?v=20261210a"></script>
+<script src="js/doc-store.js?v=20261213a"></script>
 <script src="js/pdf-split.js?v=20261020a"></script>
 <script src="js/pdf-annotate.js?v=20261101a"></script>
 <script src="js/drawing-parts.js?v=20261204c"></script>
@@ -766,8 +766,26 @@
   const isIsoDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ""));
 
   function vendorInfo(name) {
-    return knownVendors(ALL_POS).find((v) => v.name === name) || null;
+    return knownVendors(ALL_POS).find((v) => vendorKey(v.name) === vendorKey(name)) || null;
   }
+
+  // 宛先の候補。材料注文書は材料屋だけ(2026-11-16 社長のリクエスト)＋前に材料注文書で使った宛先。
+  // 表記ちがいの同じ会社(栄／榮など)は1つにまとめる(2026-12-13)
+  function fillPoVendorList() {
+    if (!poEditing) return;
+    const vendorNames = poEditing.kind === "material"
+      ? uniqueVendorNames([...MATERIAL_VENDORS, ...ALL_POS.filter((p) => p.kind === "material" && p.vendor).map((p) => p.vendor)])
+      : knownVendors(ALL_POS).map((v) => v.name);
+    document.getElementById("poVendorList").innerHTML = vendorNames
+      .map((name) => `<option value="${escapeHtml(name)}"></option>`).join("");
+  }
+
+  // 「外注先の新規登録」で別のタブに登録して戻ってきたら、登録した外注先を読み直して候補に入れる
+  window.addEventListener("focus", async () => {
+    if (!poEditing) return;
+    await loadPartners();
+    fillPoVendorList();
+  });
 
   function openPoModal(kind, po) {
     poEditing = po
@@ -776,12 +794,7 @@
           deliverTo: { ...OWN_DESTINATIONS[0] }, lines: [] };
     document.getElementById("poTitle").textContent =
       `${PO_KINDS[poEditing.kind]}${po ? "の編集" : "をつくる"}（受注№ ${ORDER.orderNo || "保存時に自動で付けます"}）`;
-    // 宛先の候補。材料注文書は材料屋だけ(2026-11-16 社長のリクエスト)＋前に材料注文書で使った宛先
-    const vendorNames = poEditing.kind === "material"
-      ? Array.from(new Set([...MATERIAL_VENDORS, ...ALL_POS.filter((p) => p.kind === "material" && p.vendor).map((p) => p.vendor)]))
-      : knownVendors(ALL_POS).map((v) => v.name);
-    document.getElementById("poVendorList").innerHTML = vendorNames
-      .map((name) => `<option value="${escapeHtml(name)}"></option>`).join("");
+    fillPoVendorList();
     fillAddrMarkSelect(document.getElementById("poAddrMark"), poEditing.addrMark);
     document.getElementById("poVendor").value = poEditing.vendor || "";
     document.getElementById("poVendorPerson").value = poEditing.vendorPerson || "";

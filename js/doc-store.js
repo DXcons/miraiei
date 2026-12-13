@@ -40,21 +40,37 @@ const MATERIAL_VENDORS = ["カラヤ㈱", "㈱金太", "㈱伸榮商会", "北�
 
 /* ---------- 外注先 ---------- */
 
-// 登録済みの外注先＋これまでの注文書に出てきた外注先(新しい情報を優先)
+// 外注先の名前の比べ方：「栄／榮」「会／會」、㈱と(株)、空白の違いは同じ会社とみなす
+// (「㈱伸栄商会」と正式名称「㈱伸榮商会」が宛先の候補に2つ出ていた。2026-12-13 社長の指摘)
+function vendorKey(name) {
+  return String(name || "").normalize("NFKC").replace(/榮/g, "栄").replace(/會/g, "会")
+    .replace(/株式会社|\(株\)/g, "㈱").replace(/有限会社|\(有\)/g, "㈲").replace(/[\s　]/g, "");
+}
+
+// 名前の一覧から、同じ会社(vendorKey が同じ)を1つにする。先に出た名前(登録した正式名称)を残す
+function uniqueVendorNames(names) {
+  const seen = new Map();
+  names.forEach((n) => { if (n && !seen.has(vendorKey(n))) seen.set(vendorKey(n), n); });
+  return Array.from(seen.values());
+}
+
+// 登録済みの外注先＋これまでの注文書に出てきた外注先(新しい情報を優先)。
+// 表記ちがいの同じ会社は1つにまとめ、名前は登録した正式名称を使う
 function knownVendors(pos) {
-  const map = new Map(PARTNER_VENDORS.map((v) => [v.name, { ...v }]));
+  const map = new Map(PARTNER_VENDORS.map((v) => [vendorKey(v.name), { ...v }]));
+  const entry = (name) => map.get(vendorKey(name)) || { name, short: "", tel: "", address: "" };
   (pos || []).forEach((po) => {
     if (!po.vendor) return;
-    const v = map.get(po.vendor) || { name: po.vendor, short: "", tel: "", address: "" };
+    const v = entry(po.vendor);
     if (po.vendorShort) v.short = po.vendorShort;
-    map.set(po.vendor, v);
+    map.set(vendorKey(po.vendor), v);
     // 直送先として使った住所・電話も覚えておく
     const dest = po.deliverTo;
     if (dest && dest.name && !OWN_DESTINATIONS.some((o) => o.name === dest.name)) {
-      const dv = map.get(dest.name) || { name: dest.name, short: "", tel: "", address: "" };
+      const dv = entry(dest.name);
       if (dest.tel) dv.tel = dest.tel;
       if (dest.address) dv.address = dest.address;
-      map.set(dest.name, dv);
+      map.set(vendorKey(dest.name), dv);
     }
   });
   return Array.from(map.values());
