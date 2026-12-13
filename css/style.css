@@ -2124,6 +2124,32 @@ body:not(.make-mode) .make-only {
   font-size: 15px;
 }
 
+.split-join {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+/* 前のページとまとめたページ：枠をオレンジにして、左に前のページとつながる線 */
+.split-page.is-joined {
+  border-color: var(--accent);
+  background: #fff7f0;
+  position: relative;
+}
+
+.split-page.is-joined::before {
+  content: "";
+  position: absolute;
+  left: -15px;
+  top: 50%;
+  width: 16px;
+  border-top: 3px solid var(--accent);
+}
+
 .split-page select {
   width: 100%;
   font: inherit;

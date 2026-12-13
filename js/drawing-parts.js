@@ -151,7 +151,7 @@ function createDrawingPartsEditor(ctx) {
       (ai && ai.parts || []).forEach((part) => { if (aiPartNeedsCheck(part)) out.push({ file: f, part }); });
     });
     // 分割した図面はページ順(p2, p10, p115 …)、それ以外は名前順
-    const pageOf = (f) => { const m = String(f.fileName || "").match(/_p(\d+)\.[a-z]+$/i); return m ? Number(m[1]) : Infinity; };
+    const pageOf = (f) => { const m = String(f.fileName || "").match(/_p(\d+)(?:-\d+)?\.[a-z]+$/i); return m ? Number(m[1]) : Infinity; };
     return out.sort((a, b) => pageOf(a.file) - pageOf(b.file) ||
       String(a.file.fileName || "").localeCompare(String(b.file.fileName || ""), "ja"));
   }
@@ -159,7 +159,7 @@ function createDrawingPartsEditor(ctx) {
   // 図面の名前を短く(分割した図面は「p115」のように)
   function shortFileName(f) {
     const name = String(f.fileName || f.name || "");
-    const m = name.match(/_(p\d+)\.[a-z]+$/i);
+    const m = name.match(/_(p\d+(?:-\d+)?)\.[a-z]+$/i); // まとめた図面は「p5-6」
     return m ? m[1] : name.replace(/\.[a-z]+$/i, "");
   }
 

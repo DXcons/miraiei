@@ -3,7 +3,9 @@
    ----------------------------------------------------------
    客先から「注文書＋図面」が1つのPDFで届いたときに、アップロードの前に分ける。
    ページの小さい画像を並べ、ページごとに書類の種類を選んでもらう。
-     ・「図面」のページは1ページずつ別のファイルにする(図面は図番ごとに見たいので)
+     ・「図面」のページは1ページずつ別のファイルにする(図面は図番ごとに見たいので)。
+       ただし「前のページとまとめる」にチェックしたページは、前の図面と1つのファイルにする
+       (1つの製品の図面が2枚以上あるとき。ファイル名は「…_図面_p5-6.pdf」。2026-12-13 社長のリクエスト)
      ・それ以外は、同じ種類が続くページを1つのファイルにまとめる
      ・「保存しない」を選んだページは捨てる
    使う部品(CDN、分けるときだけ読み込む)：pdf.js(小さい画像)、pdf-lib(切り出し)
@@ -51,7 +53,8 @@ function ensureSplitModal() {
       </div>
       <div class="modal-body">
         <div class="field-note" style="margin-bottom:10px;">ページごとに書類の種類を選んでください。
-          「図面」は1ページずつ別の書類に、それ以外は同じ種類が続くページを1つにまとめます。要らないページは「保存しない」を選びます。</div>
+          「図面」は1ページずつ別の書類に、それ以外は同じ種類が続くページを1つにまとめます。要らないページは「保存しない」を選びます。<br>
+          <b>1つの製品の図面が2枚以上あるとき</b>は、2枚目以降のページの「前のページとまとめる」にチェックすると、1つの図面になります。</div>
         <div id="splitPages" class="split-pages"></div>
       </div>
       <div class="modal-foot">
@@ -91,7 +94,42 @@ async function openPdfSplitter(file, types) {
         ${types.map((t) => `<option value="${t}" ${t === (i === 0 ? firstType : restType) ? "selected" : ""}>${t}</option>`).join("")}
         <option value="${SPLIT_SKIP}">保存しない</option>
       </select>
+      ${i > 0 ? `<label class="split-join" data-join-label="${i}"><input type="checkbox" data-join="${i}"> 前のページとまとめる</label>` : ""}
     </div>`).join("");
+
+  const types_ = () => Array.from(area.querySelectorAll("[data-split]")).map((s) => s.value);
+  // 「前のページとまとめる」は、このページも前のページも「図面」のときだけ選べる
+  const canJoin = (sel, i) => i > 0 && sel[i] === "図面" && sel[i - 1] === "図面";
+  const joined = (i) => { const b = area.querySelector(`[data-join="${i}"]`); return !!(b && b.checked); };
+  const groupsOf = () => {
+    const sel = types_();
+    const groups = [];
+    sel.forEach((type, i) => {
+      if (type === SPLIT_SKIP) return;
+      const last = groups[groups.length - 1];
+      const contiguous = last && last.type === type && last.pages[last.pages.length - 1] === i - 1;
+      if (contiguous && (type !== "図面" || (canJoin(sel, i) && joined(i)))) last.pages.push(i);
+      else groups.push({ type, pages: [i] });
+    });
+    return groups;
+  };
+  const showSummary = () => {
+    const sel = types_();
+    // チェックの欄は、まとめられるページだけに出す。まとめたページは枠をつなげて見せる
+    area.querySelectorAll("[data-join-label]").forEach((label) => {
+      const i = Number(label.dataset.joinLabel);
+      const ok = canJoin(sel, i);
+      label.style.display = ok ? "" : "none";
+      if (!ok) label.querySelector("input").checked = false;
+      label.closest(".split-page").classList.toggle("is-joined", ok && joined(i));
+    });
+    const g = groupsOf();
+    const multi = g.filter((x) => x.type === "図面" && x.pages.length > 1).length;
+    document.getElementById("splitSummary").textContent = `${g.length}つの書類に分けます` +
+      (multi ? `（2枚以上をまとめた図面 ${multi}つ）` : "");
+  };
+  area.onchange = showSummary;
+  showSummary();
 
   // 小さい画像(1ページずつ描く)
   for (let i = 0; i < n; i++) {
@@ -105,23 +143,6 @@ async function openPdfSplitter(file, types) {
     await page.render({ canvasContext: canvas.getContext("2d"), viewport: view }).promise;
   }
 
-  const groupsOf = () => {
-    const sel = Array.from(area.querySelectorAll("[data-split]")).map((s) => s.value);
-    const groups = [];
-    sel.forEach((type, i) => {
-      if (type === SPLIT_SKIP) return;
-      const last = groups[groups.length - 1];
-      if (type !== "図面" && last && last.type === type && last.pages[last.pages.length - 1] === i - 1) last.pages.push(i);
-      else groups.push({ type, pages: [i] });
-    });
-    return groups;
-  };
-  const showSummary = () => {
-    const g = groupsOf();
-    document.getElementById("splitSummary").textContent = `${g.length}つの書類に分けます`;
-  };
-  area.onchange = showSummary;
-  showSummary();
 
   return new Promise((resolve) => {
     const close = (result) => {
