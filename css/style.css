@@ -3386,7 +3386,36 @@ body:not(.make-mode) .make-only {
 .po-lines .w-p { width: 90px; }
 .po-lines .w-mname { width: 140px; }
 .po-lines .w-unit { width: 70px; }
-.po-lines .w-date { width: 140px; }
+.po-lines .w-date { width: 120px; }
+
+/* 明細の納期：文字の欄＋カレンダーのボタン(2026-12-13) */
+.po-due {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.po-due-cal {
+  border: 1px solid var(--border, #cfd6df);
+  background: #fff;
+  border-radius: 6px;
+  padding: 4px 6px;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.po-due-picker {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+  border: 0;
+  padding: 0;
+}
 
 .po-line-actions {
   display: flex;

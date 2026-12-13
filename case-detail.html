@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>案件 | 未来栄 図面管理システム</title>
-<link rel="stylesheet" href="css/style.css?v=20261213f">
+<link rel="stylesheet" href="css/style.css?v=20261213g">
 </head>
 <body>
 
@@ -297,6 +297,10 @@
         <option value="SS400"></option><option value="SS400D"></option><option value="S45C"></option>
         <option value="S45CD"></option><option value="S50C"></option><option value="STK"></option>
         <option value="STKM13A"></option><option value="SUS304"></option><option value="A5052"></option>
+      </datalist>
+      <!-- 明細の納期の欄：日付のほかに文字も入れられる(2026-12-13 社長のリクエスト「最短」など) -->
+      <datalist id="poDueList">
+        <option value="最短"></option><option value="至急"></option><option value="別途相談"></option>
       </datalist>
       <datalist id="poUnitList">
         <option value="個"></option><option value="本"></option><option value="式"></option><option value="set"></option>
@@ -765,6 +769,13 @@
 
   // 納期は「2026-11-20」の形で持つ。前に手入力した「11/20」などは日付の欄に出せないので、横に元の文字を添える
   const isIsoDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ""));
+  // 明細の納期：「2026/12/18」「2026-12-18」は日付として持ち(印刷は 12/18)、それ以外(「最短」など)は文字のまま
+  function dueFromText(text) {
+    const t = String(text || "").normalize("NFKC").trim();
+    const m = /^(\d{4})[\/\-.年](\d{1,2})[\/\-.月](\d{1,2})日?$/.exec(t);
+    return m ? `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}` : t;
+  }
+  const dueForInput = (v) => (isIsoDate(v) ? v.replace(/-/g, "/") : String(v || ""));
 
   function vendorInfo(name) {
     return knownVendors(ALL_POS).find((v) => vendorKey(v.name) === vendorKey(name)) || null;
@@ -883,8 +894,12 @@
             ${cols.map(([key, , type, w, list]) => {
               const v = l[key] ?? "";
               if (type === "date") {
-                const old = v && !isIsoDate(v) ? `<div class="field-note">前の入力：${escapeHtml(v)}</div>` : "";
-                return `<td><input class="${w}" type="date" data-li="${i}" data-lk="${key}" value="${isIsoDate(v) ? escapeHtml(v) : ""}">${old}</td>`;
+                // 日付はカレンダー(📅)からも、文字(「最短」など)は直接も入れられる(2026-12-13)
+                return `<td><span class="po-due">
+                  <input class="${w}" type="text" data-li="${i}" data-lk="${key}" value="${escapeHtml(dueForInput(v))}" list="poDueList" autocomplete="off" placeholder="日付 か 最短 など">
+                  <button type="button" class="po-due-cal" data-due-cal="${i}" title="カレンダーから選ぶ">📅</button>
+                  <input type="date" class="po-due-picker" data-due-pick="${i}" value="${isIsoDate(v) ? escapeHtml(v) : ""}" tabindex="-1" aria-hidden="true">
+                </span></td>`;
               }
               return `<td><input class="${w}" type="${type}" data-li="${i}" data-lk="${key}" value="${escapeHtml(v)}"${list ? ` list="${list}" autocomplete="off"` : ""}></td>`;
             }).join("")}
@@ -899,7 +914,8 @@
       const ev = el.tagName === "SELECT" ? "change" : "input";
       el.addEventListener(ev, () => {
         const l = poEditing.lines[Number(el.dataset.li)];
-        l[el.dataset.lk] = el.type === "number" ? (el.value === "" ? "" : Number(el.value)) : el.value;
+        l[el.dataset.lk] = el.type === "number" ? (el.value === "" ? "" : Number(el.value))
+          : el.dataset.lk === "due" ? dueFromText(el.value) : el.value;
         if (el.dataset.lk === "qty" || el.dataset.lk === "unitPrice") {
           el.closest("tr").querySelector("td.num").textContent = formatYen((Number(l.qty) || 0) * (Number(l.unitPrice) || 0));
           document.getElementById("poTotal").textContent = `合計（税抜）：${formatYen(poTotal(poEditing))}`;
@@ -921,6 +937,19 @@
         el.placeholder = "";
       });
     });
+    // 納期のカレンダー：📅を押すと日付を選ぶ画面を出し、選んだ日付を納期の欄に入れる
+    document.querySelectorAll("#poLines [data-due-cal]").forEach((b) => b.addEventListener("click", () => {
+      const picker = document.querySelector(`#poLines [data-due-pick="${b.dataset.dueCal}"]`);
+      try { picker.showPicker(); } catch (e) { picker.focus(); picker.click(); }
+    }));
+    document.querySelectorAll("#poLines [data-due-pick]").forEach((picker) => picker.addEventListener("change", () => {
+      const i = Number(picker.dataset.duePick);
+      if (!picker.value) return;
+      poEditing.lines[i].due = picker.value;
+      const input = document.querySelector(`#poLines [data-li="${i}"][data-lk="due"]`);
+      input.value = dueForInput(picker.value);
+      delete input.dataset.prev;
+    }));
     document.querySelectorAll("#poLines [data-ldel]").forEach((b) => b.addEventListener("click", () => {
       poEditing.lines.splice(Number(b.dataset.ldel), 1);
       renderPoLines();
