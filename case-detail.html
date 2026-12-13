@@ -432,7 +432,7 @@
 <script src="js/pdf-store.js?v=20261014a"></script>
 <script src="js/case-store.js?v=20261213a"></script>
 <script src="js/order-store.js?v=20261206a"></script>
-<script src="js/doc-store.js?v=20261213a"></script>
+<script src="js/doc-store.js?v=20261213b"></script>
 <script src="js/pdf-split.js?v=20261020a"></script>
 <script src="js/pdf-annotate.js?v=20261101a"></script>
 <script src="js/drawing-parts.js?v=20261204c"></script>
@@ -762,7 +762,7 @@
     material: [
       ["name", "名称", "text", "w-mname", "poMatNameList"], ["size", "SIZE", "text", "w-spec"], ["material", "材質", "text", "w-s", "poMaterialList"],
       ["qty", "数量", "number", "w-n"], ["unit", "単位", "text", "w-unit", "poUnitList"],
-      ["maker", "ﾒｰｶｰ", "text", "w-s"], ["arranger", "手配先", "text", "w-s"],
+      // 材料注文書には「メーカー」「手配先」の列は無い(2026-12-13 社長のリクエスト)
       ["unitPrice", "単価", "number", "w-p"], ["due", "納期", "date", "w-date"],
     ],
   };

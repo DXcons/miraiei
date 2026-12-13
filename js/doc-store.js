@@ -444,12 +444,14 @@ function purchaseOrderHtml(po, sealImage) {
   // 明細の見出し
   const th = { al: "c", bd: "lrtb", fill: true };
   c(`A${H}`, "№", th);
+  // 材料注文書は「メーカー」「手配先」の列を無くし、その幅を名称・SIZEに回す(2026-12-13 社長のリクエスト)。
+  // 列の幅は変えずにセルの結合で組み替える：名称 B:E、SIZE F:K、材質 L:N、数量 O、単位 P(数量の見出しは O:P)
   if (material) {
-    c(`B${H}:D${H}`, "名称", th); c(`E${H}:I${H}`, "SIZE", th); c(`J${H}:K${H}`, "材質", th);
+    c(`B${H}:E${H}`, "名称", th); c(`F${H}:K${H}`, "SIZE", th); c(`L${H}:N${H}`, "材質", th); c(`O${H}:P${H}`, "数量", th);
   } else {
     c(`B${H}:F${H}`, "図面№/部品名称", th); c(`G${H}:J${H}`, "表示型式", th); c(`K${H}`, "材質", th);
+    c(`L${H}:M${H}`, "数量", th); c(`N${H}`, "ﾒｰｶｰ", th); c(`O${H}:P${H}`, "手配先", th);
   }
-  c(`L${H}:M${H}`, "数量", th); c(`N${H}`, "ﾒｰｶｰ", th); c(`O${H}:P${H}`, "手配先", th);
   c(`Q${H}`, "単価", th); c(`R${H}`, "金額", th); c(`S${H}`, "納期", th);
 
   // 明細
@@ -462,18 +464,20 @@ function purchaseOrderHtml(po, sealImage) {
     const b = { bd: "lrtb" };
     c(`A${r}`, l && !isNote ? no : "", { fs: 8, al: "r", bd: "lrtb" });
     if (material) {
-      c(`B${r}:D${r}`, v("name"), { ...b, fs: D });
-      c(`E${r}:I${r}`, v("size"), { ...b, fs: D });
-      c(`J${r}:K${r}`, v("material"), { ...b, fs: D, al: "c" });
+      c(`B${r}:E${r}`, v("name"), { ...b, fs: D });
+      c(`F${r}:K${r}`, v("size"), { ...b, fs: D });
+      c(`L${r}:N${r}`, v("material"), { ...b, fs: D, al: "c" });
+      c(`O${r}`, l && !isNote ? v("qty") : "", { ...b, fs: D, al: "r" });
+      c(`P${r}`, l && !isNote ? escapeHtml(l.unit || "個") : "", { ...b, al: "c" });
     } else {
       c(`B${r}:F${r}`, v("name"), { ...b, fs: D });
       c(`G${r}:J${r}`, v("spec"), { ...b, fs: D });
       c(`K${r}`, v("material"), { ...b, fs: D, al: "c" });
+      c(`L${r}`, l && !isNote ? v("qty") : "", { ...b, fs: D, al: "r" });
+      c(`M${r}`, l && !isNote ? escapeHtml(l.unit || "個") : "", { ...b, al: "c" });
+      c(`N${r}`, v("maker"), { ...b, al: "c" });
+      c(`O${r}:P${r}`, v("arranger"), { ...b, al: "c" });
     }
-    c(`L${r}`, l && !isNote ? v("qty") : "", { ...b, fs: D, al: "r" });
-    c(`M${r}`, l && !isNote ? escapeHtml(l.unit || "個") : "", { ...b, al: "c" });
-    c(`N${r}`, v("maker"), { ...b, al: "c" });
-    c(`O${r}:P${r}`, v("arranger"), { ...b, al: "c" });
     c(`Q${r}`, l && !isNote ? xlNum(l.unitPrice) : "", { ...b, al: "r" });
     // 単価が空なら金額も空(0と出さない)
     c(`R${r}`, l && !isNote && l.unitPrice !== "" && l.unitPrice != null ? xlNum((Number(l.qty) || 0) * (Number(l.unitPrice) || 0)) : "", { ...b, al: "r" });
