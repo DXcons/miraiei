@@ -290,7 +290,7 @@
         <option value="丸鋼"></option><option value="ミガキ丸"></option><option value="パイプ"></option>
         <option value="リング板"></option><option value="円板"></option><option value="切板"></option>
         <option value="レーザー板"></option><option value="角パイプ"></option><option value="アングル材"></option>
-        <option value="チャンネル材"></option>
+        <option value="チャンネル材"></option><option value="6F"></option>
       </datalist>
       <!-- 注文書・材料注文書の「材質」(2026-11-18 追加、12-04 注文書にも。一覧にない材質は手入力できる) -->
       <datalist id="poMaterialList">
@@ -876,6 +876,11 @@
                   <input type="date" class="po-due-picker" data-due-pick="${i}" value="${isIsoDate(v) ? escapeHtml(v) : ""}" tabindex="-1" aria-hidden="true">
                 </span></td>`;
               }
+              // 材料注文書の単位：その名称で使った実績のある単位を先に出す(行ごとの候補)
+              if (key === "unit" && poEditing.kind === "material") {
+                return `<td><input class="${w}" type="text" data-li="${i}" data-lk="unit" value="${escapeHtml(v)}" list="poUnitList_${i}" autocomplete="off">
+                  <datalist id="poUnitList_${i}">${unitOptionsHtml(l.name)}</datalist></td>`;
+              }
               return `<td><input class="${w}" type="${type}" data-li="${i}" data-lk="${key}" value="${escapeHtml(v)}"${list ? ` list="${list}" autocomplete="off"` : ""}></td>`;
             }).join("")}
             <td class="num">${formatYen((Number(l.qty) || 0) * (Number(l.unitPrice) || 0))}</td>
@@ -889,8 +894,10 @@
       const ev = el.tagName === "SELECT" ? "change" : "input";
       el.addEventListener(ev, () => {
         const l = poEditing.lines[Number(el.dataset.li)];
+        const prevName = l.name;
         l[el.dataset.lk] = el.type === "number" ? (el.value === "" ? "" : Number(el.value))
           : el.dataset.lk === "due" ? dueFromText(el.value) : el.value;
+        if (poEditing.kind === "material" && el.dataset.lk === "name") applyMaterialName(Number(el.dataset.li), prevName);
         if (el.dataset.lk === "qty" || el.dataset.lk === "unitPrice") {
           el.closest("tr").querySelector("td.num").textContent = formatYen((Number(l.qty) || 0) * (Number(l.unitPrice) || 0));
           document.getElementById("poTotal").textContent = `合計（税抜）：${formatYen(poTotal(poEditing))}`;
@@ -929,6 +936,53 @@
       poEditing.lines.splice(Number(b.dataset.ldel), 1);
       renderPoLines();
     }));
+  }
+
+  /* ---------- 材料注文書：名称を選ぶとSIZEの形と単位を入れる(2026-12-13 社長のリクエスト) ----------
+     SIZEは形だけ入れ(数字は後から書き足す。自由に書き換えられる)、空のとき・前に入れた形のままのときだけ入れ替える。
+     単位は、これまでの材料注文書でその名称に使った単位(多い順)を候補にし、いちばん多いものを入れる。 */
+  const MAT_SIZE_TEMPLATES = {
+    "丸鋼": "φ×L", "ミガキ丸": "φ×L", "パイプ": "φ(t)×L", "6F": "××",
+    "リング板": "t×φ×φ", "円板": "t×φ", "切板": "t××",
+  };
+  // 実績が無い名称の単位(これまでの注文書の実績：丸鋼・ミガキ丸・パイプは本、リング板・6Fは個)
+  const MAT_DEFAULT_UNITS = { "丸鋼": "本", "ミガキ丸": "本", "パイプ": "本", "角パイプ": "本", "アングル材": "本", "チャンネル材": "本" };
+  const ALL_UNITS = ["個", "本", "枚", "式", "set", "kg"];
+  const matKey = (name) => String(name || "").normalize("NFKC").trim();
+
+  // これまでの材料注文書で、その名称に使った単位(多い順)
+  function matUnitsUsed(name) {
+    const count = new Map();
+    ALL_POS.filter((p) => p.kind === "material").forEach((p) => (p.lines || []).forEach((l) => {
+      if (l.unit && matKey(l.name) === matKey(name)) count.set(l.unit, (count.get(l.unit) || 0) + 1);
+    }));
+    const used = Array.from(count.entries()).sort((a, b) => b[1] - a[1]).map(([u]) => u);
+    const def = MAT_DEFAULT_UNITS[matKey(name)];
+    if (!used.length && def) used.push(def);
+    return used;
+  }
+  // 単位の候補：実績のある単位を先に、そのあとほかの単位
+  const matUnitChoices = (name) => Array.from(new Set([...matUnitsUsed(name), ...ALL_UNITS]));
+  const unitOptionsHtml = (name) => matUnitChoices(name).map((u) => `<option value="${escapeHtml(u)}"></option>`).join("");
+
+  // 名称が変わったときに、SIZEの形と単位を入れる。prevName は変える前の名称
+  function applyMaterialName(i, prevName) {
+    const l = poEditing.lines[i];
+    const tr = document.querySelector(`#poLines [data-li="${i}"][data-lk="name"]`).closest("tr");
+    const tpl = MAT_SIZE_TEMPLATES[matKey(l.name)];
+    const prevTpl = MAT_SIZE_TEMPLATES[matKey(prevName)];
+    if ((tpl && !l.size) || (prevTpl && l.size === prevTpl)) {
+      l.size = tpl || ""; // 形の無い名称に変えたら、手を付けていない形は消す
+      tr.querySelector('[data-lk="size"]').value = l.size;
+    }
+    const top = matUnitsUsed(l.name)[0];
+    const prevTop = matUnitsUsed(prevName)[0];
+    if (top && (!l.unit || l.unit === "個" || l.unit === prevTop)) {
+      l.unit = top;
+      tr.querySelector('[data-lk="unit"]').value = top;
+    }
+    const dl = document.getElementById(`poUnitList_${i}`);
+    if (dl) dl.innerHTML = unitOptionsHtml(l.name);
   }
 
   // 手配先には、宛先の略称(取引先の設定)があれば最初から入れておく(Excelと同じ。手で直せる)
