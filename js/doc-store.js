@@ -492,14 +492,22 @@ function purchaseOrderHtml(po, sealImage) {
   c(`A${B}:B${B}`, "納入先", { al: "c", fill: true, bd: "lt" });
   c(`C${B}:J${B}`, "", { bd: "t" });
   c(`A${B + 1}:A${B + 3}`, "", { bd: "lb" });
-  c(`B${B + 1}`, "[宛先]", { al: "c" });
-  c(`C${B + 1}:G${B + 1}`, escapeHtml(dest.name || ""));
-  c(`H${B + 1}`, "[TEL]", { al: "c" });
-  c(`I${B + 1}:J${B + 1}`, escapeHtml(dest.tel || ""));
-  c(`B${B + 2}`, "[住所]", { al: "c" });
-  c(`C${B + 2}:J${B + 2}`, escapeHtml(dest.address || ""));
+  if (dest.key === "free") {
+    // 自由に記述した納入先(2026-12-13)：書いたとおりに出す。材料注文書は送状記載事項の行まで使う
+    c(`B${B + 1}:J${B + (material ? 3 : 2)}`, escapeHtml(dest.free || "").replace(/\n/g, "<br>"),
+      { va: "t", wrap: true, ...(material ? { bd: "b" } : {}) });
+  } else {
+    c(`B${B + 1}`, "[宛先]", { al: "c" });
+    c(`C${B + 1}:G${B + 1}`, escapeHtml(dest.name || ""));
+    c(`H${B + 1}`, "[TEL]", { al: "c" });
+    c(`I${B + 1}:J${B + 1}`, escapeHtml(dest.tel || ""));
+    c(`B${B + 2}`, "[住所]", { al: "c" });
+    c(`C${B + 2}:J${B + 2}`, escapeHtml(dest.address || ""));
+  }
   // 送状記載事項は注文書だけ(材料注文書では使わない。2026-11-10)
-  c(`B${B + 3}:J${B + 3}`, material ? "" : `※送状記載事項：${escapeHtml(po.shipNote || "無")}`, { bd: "b" });
+  if (!(material && dest.key === "free")) {
+    c(`B${B + 3}:J${B + 3}`, material ? "" : `※送状記載事項：${escapeHtml(po.shipNote || "無")}`, { bd: "b" });
+  }
   c(`K${B}`, "備考欄", { al: "c", fill: true, bd: "lt" });
   c(`L${B}:S${B}`, "", { bd: "tr" });
   c(`K${B + 1}:S${B + 3}`, escapeHtml(po.remarks || "").replace(/\n/g, "<br>"), { va: "t", bd: "lrb", wrap: true });

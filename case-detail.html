@@ -319,7 +319,13 @@
             <option value="factory">弊社工場</option>
             <option value="head">弊社（本社）</option>
             <option value="other">ほかの会社へ直送</option>
+            <option value="free">自由に記述する</option>
           </select>
+        </div>
+        <!-- 納入先を自由に書く(2026-12-13 社長のリクエスト)。書いた文字がそのまま注文書の「納入先」の枠に出る -->
+        <div class="field po-dest-free" data-dest-free>
+          <label for="poDestFree">納入先（自由に記述。改行もそのまま印刷）</label>
+          <textarea id="poDestFree" rows="3" placeholder="例：○○工業㈱ 第二工場　TEL 0776-00-0000&#10;〒000-0000 福井県…　※午前中必着"></textarea>
         </div>
         <div class="field" data-dest-other>
           <label for="poDestName">直送先の名前</label>
@@ -433,7 +439,7 @@
 <script src="js/pdf-store.js?v=20261014a"></script>
 <script src="js/case-store.js?v=20261213a"></script>
 <script src="js/order-store.js?v=20261206a"></script>
-<script src="js/doc-store.js?v=20261213b"></script>
+<script src="js/doc-store.js?v=20261213c"></script>
 <script src="js/pdf-split.js?v=20261020a"></script>
 <script src="js/pdf-annotate.js?v=20261101a"></script>
 <script src="js/drawing-parts.js?v=20261204c"></script>
@@ -830,6 +836,7 @@
     document.getElementById("poSection").value = poSection(poEditing, ROWS, ORDER ? ORDER.makeType : "");
     const dest = poEditing.deliverTo || OWN_DESTINATIONS[0];
     document.getElementById("poDest").value = dest.key || "other";
+    document.getElementById("poDestFree").value = dest.key === "free" ? dest.free || "" : "";
     document.getElementById("poDestName").value = dest.key ? "" : dest.name || "";
     document.getElementById("poDestTel").value = dest.key ? "" : dest.tel || "";
     document.getElementById("poDestAddress").value = dest.key ? "" : dest.address || "";
@@ -855,6 +862,8 @@
   function syncDestFields() {
     const other = document.getElementById("poDest").value === "other";
     document.querySelectorAll("[data-dest-other]").forEach((el) => (el.style.display = other ? "" : "none"));
+    const free = document.getElementById("poDest").value === "free";
+    document.querySelectorAll("[data-dest-free]").forEach((el) => (el.style.display = free ? "" : "none"));
   }
 
   function renderPoLines() {
@@ -1014,7 +1023,9 @@
     const deliverTo = destKey === "other"
       ? { key: "", name: document.getElementById("poDestName").value.trim(), tel: document.getElementById("poDestTel").value.trim(),
           address: document.getElementById("poDestAddress").value.trim() }
-      : { ...OWN_DESTINATIONS.find((d) => d.key === destKey) };
+      : destKey === "free"
+        ? { key: "free", name: "", tel: "", address: "", free: document.getElementById("poDestFree").value.replace(/\s+$/, "") }
+        : { ...OWN_DESTINATIONS.find((d) => d.key === destKey) };
     return {
       ...poEditing,
       caseKey, groupKey, caseCode: code,
