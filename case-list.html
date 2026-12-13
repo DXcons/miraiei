@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>品番の一覧 | 未来栄 図面管理システム</title>
-<link rel="stylesheet" href="css/style.css?v=20261210a">
+<link rel="stylesheet" href="css/style.css?v=20261213c">
 </head>
 <body>
 
@@ -47,6 +47,10 @@
         <select id="filterYear"><option value="">すべて</option></select><span class="date-unit">年</span>
         <select id="filterMonth"><option value="">すべて</option></select><span class="date-unit">月</span>
       </div>
+    </div>
+    <div class="field" style="margin:18px 0 0;">
+      <label class="search-label" for="filterCad">検索する：CADデータの有無で絞り込む</label>
+      <select id="filterCad" style="max-width:200px;"><option value="">すべて</option><option value="yes">CADデータあり</option><option value="no">CADデータなし</option></select>
     </div>
     <label class="check-label search-check"><input type="checkbox" id="showActive"> 進行中の案件も表示する</label>
   </div>
@@ -124,6 +128,13 @@
     });
   }
 
+  // CADデータの有無(進行中の案件の表の「区分」の下のチェック。取引の hasCad。取引の無い昔の案件は「なし」)
+  const caseHasCad = (c) => !!(c.order && c.order.hasCad);
+  function matchCad(c) {
+    const v = document.getElementById("filterCad").value;
+    return !v || (v === "yes") === caseHasCad(c);
+  }
+
   function buildPeriodOptions() {
     const years = Array.from(new Set(CASES.flatMap(caseDates).map((d) => d.slice(0, 4)))).sort().reverse();
     document.getElementById("filterYear").innerHTML = `<option value="">すべて</option>` +
@@ -160,6 +171,7 @@
     const hits = CASES
       .filter((c) => showActive || !isActiveCase(c))
       .filter(matchPeriod)
+      .filter(matchCad)
       .map((c) => ({ c, matched: kw ? c.rows.filter((r) => matchKeyword(r, kw)) : [] }))
       .filter(({ c, matched }) => !kw || matched.length > 0 ||
         matchesSearch([c.code, c.order && c.order.productName], kw));
@@ -179,6 +191,7 @@
               <tr>
                 <th>${escapeHtml(codeLabel)}</th>
                 <th>ステータス</th>
+                <th>CAD</th>
                 <th>品名</th>
                 <th class="num">点数</th>
                 <th>受注年月日</th>
@@ -205,6 +218,7 @@
                   <tr class="case-row" data-href="${escapeHtml(href)}">
                     <td class="case-code"><a href="${escapeHtml(href)}">${escapeHtml(c.code)}</a></td>
                     <td>${st ? `<span class="status-pill ${st.cls}">${escapeHtml(c.order.status)}</span>` : `<span class="text-muted">—</span>`}</td>
+                    <td>${caseHasCad(c) ? `<span class="badge badge-cad">CAD</span>` : `<span class="text-muted">—</span>`}</td>
                     <td class="case-names">${matched.length ? "一致：" : ""}${escapeHtml(label)}</td>
                     <td class="num">${c.count}</td>
                     <td>${escapeHtml(dates)}</td>
@@ -229,6 +243,7 @@
   document.getElementById("showActive").addEventListener("change", render);
   document.getElementById("filterYear").addEventListener("change", render);
   document.getElementById("filterMonth").addEventListener("change", render);
+  document.getElementById("filterCad").addEventListener("change", render);
 
   (async () => {
     const ok = await initPage();

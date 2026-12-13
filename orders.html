@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>進行中の案件を管理する | 未来栄 図面管理システム</title>
-<link rel="stylesheet" href="css/style.css?v=20261210a">
+<link rel="stylesheet" href="css/style.css?v=20261213c">
 </head>
 <body>
 
@@ -44,6 +44,10 @@
       <div class="field" style="margin-bottom:0;">
         <label for="shipCustomer">客先</label>
         <select id="shipCustomer"><option value="">すべて</option></select>
+      </div>
+      <div class="field" style="margin-bottom:0;">
+        <label for="shipCad">CADデータ</label>
+        <select id="shipCad"><option value="">すべて</option><option value="yes">あり</option><option value="no">なし</option></select>
       </div>
     </div>
     <!-- 過去に見送った案件：客先の名前と、見送った年月でさがす(2026-12-04) -->
@@ -710,7 +714,8 @@
         (!month || lostMonthOf(o) === month));
     }
     const cust = document.getElementById("shipCustomer").value;
-    return listBaseOrders().filter((o) => !cust || custKey(o) === cust);
+    const cad = document.getElementById("shipCad").value;
+    return listBaseOrders().filter((o) => (!cust || custKey(o) === cust) && (!cad || (cad === "yes") === !!o.hasCad));
   }
 
   /* ---------- 見積もり(2026-12-04) ---------- */
@@ -794,7 +799,8 @@
       <select class="make-select ${t ? t.cls : ""}" data-make="${o.id}" title="${t ? escapeHtml(t.note) : "区分を選んでください"}">
         ${t ? "" : `<option value="" selected>— 区分 —</option>`}
         ${ORDER_MAKE_TYPES.map((m) => `<option value="${m.value}" title="${escapeHtml(m.note)}" ${m.value === o.makeType ? "selected" : ""}>${m.label}</option>`).join("")}
-      </select>`;
+      </select>
+      <div class="cad-line"><label class="check-label cad-check" title="CADデータがあればチェック"><input type="checkbox" data-cad="${o.id}" ${o.hasCad ? "checked" : ""}> CAD</label></div>`;
   }
 
   /* ---------- 部品の総数 ----------
@@ -996,7 +1002,7 @@
           ${statePillHtml(o)}
         </td>
         ${pending ? "" : `<td class="next-due-cell">${shipDateCell}</td>`}
-        <td class="${late ? "due-late" : ""}">
+        <td class="order-due ${late ? "due-late" : ""}">
           ${escapeHtml(formatDueDate(o.dueDate))}${late ? `<span class="late-mark">納期超過</span>` : ""}
         </td>
         <td class="order-customer">${isQuoteOrder(o) ? `<span class="quote-badge" title="見積もりの段階の案件です。右の「受注」「見送り」で決めます">見積</span>` : ""}${escapeHtml(customerDisplayName(o.customer))}${isQuoteOrder(o) ? quoteWhoHtml(o) : ""}</td>
@@ -1338,6 +1344,12 @@
       const id = procBox.dataset.nextProc;
       const picked = [...document.querySelectorAll(`[data-next-proc="${id}"]:checked`)].map((el) => el.value);
       saveNextDue(id, { nextProcesses: NEXT_PROCESSES.filter((p) => picked.includes(p)) }, "外注次加工の内容を保存しました");
+      return;
+    }
+    // CADデータの有無(区分の2段目。2026-12-13 ユーザー要望)
+    const cadBox = ev.target.closest("[data-cad]");
+    if (cadBox) {
+      saveNextDue(cadBox.dataset.cad, { hasCad: cadBox.checked }, cadBox.checked ? "CADデータありにしました" : "CADデータなしにしました");
       return;
     }
     const makeSel = ev.target.closest("[data-make]");
@@ -2650,6 +2662,7 @@
 
   document.getElementById("filterStatus").addEventListener("change", renderOrders);
   document.getElementById("shipCustomer").addEventListener("change", renderOrders);
+  document.getElementById("shipCad").addEventListener("change", renderOrders);
   document.getElementById("lostSearch").addEventListener("input", renderOrders);
   document.getElementById("lostMonth").addEventListener("change", renderOrders);
   document.getElementById("addQuoteBtnTop").addEventListener("click", () => openOrderModal(null, "quote"));

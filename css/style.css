@@ -1545,7 +1545,12 @@ footer.mock-footer {
   width: 100%;
 }
 
+/* 客先は普通の太さ、納期を太字(2026-12-13 ユーザー要望) */
 .order-table .order-customer {
+  font-weight: 400;
+}
+
+.order-table .order-due {
   font-weight: 700;
 }
 
@@ -1589,6 +1594,25 @@ footer.mock-footer {
 
 .make-cell {
   min-width: 120px;
+}
+
+/* 区分の2段目：CADデータの有無(2026-12-13) */
+.make-cell .cad-line {
+  display: block;
+  margin-top: 6px;
+}
+
+.make-cell .cad-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.badge-cad {
+  background: #e3f0ff;
+  color: #1d5fbf;
 }
 
 .make-select {
