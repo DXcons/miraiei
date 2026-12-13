@@ -3443,6 +3443,51 @@ body:not(.make-mode) .make-only {
   padding: 0;
 }
 
+.po-line-btns {
+  white-space: nowrap;
+}
+
+.po-line-btns .btn + .btn {
+  margin-left: 4px;
+}
+
+.po-line-new td {
+  background: #fff4c2;
+}
+
+.po-multi {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  background: #fffaf5;
+}
+
+.po-multi-head,
+.po-multi-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+
+.po-multi-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 4px 14px;
+  max-height: 260px;
+  overflow-y: auto;
+  margin: 10px 0;
+}
+
+.po-multi-item small {
+  margin-left: 6px;
+}
+
+.po-multi-foot input {
+  width: 60px;
+}
+
 .po-line-actions {
   display: flex;
   flex-wrap: wrap;

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>案件 | 未来栄 図面管理システム</title>
-<link rel="stylesheet" href="css/style.css?v=20261213i">
+<link rel="stylesheet" href="css/style.css?v=20261213j">
 </head>
 <body>
 
@@ -309,7 +309,21 @@
       <div class="po-line-actions">
         <!-- 部品を選ぶと、その場で明細に1行足す(2026-11-13 社長の指摘で、ボタンと分かれていたのを1つにした) -->
         <select id="poAddFromRow" class="po-add-select" title="選ぶと、その部品の行が明細に追加されます"></select>
+        <!-- 部品を何個か選んで、まとめて追加する(2026-12-13 社長のリクエスト) -->
+        <button type="button" class="btn btn-secondary btn-sm" id="poMultiBtn" title="部品にチェックを付けて、まとめて明細に追加します">☑ まとめて追加…</button>
         <span class="po-total" id="poTotal"></span>
+      </div>
+      <div class="po-multi" id="poMulti" hidden>
+        <div class="po-multi-head">
+          <b>明細に追加する部品にチェック</b>
+          <label class="check-label"><input type="checkbox" id="poMultiAll"> すべて</label>
+        </div>
+        <div class="po-multi-list" id="poMultiList"></div>
+        <div class="po-multi-foot">
+          <label>空の行も足す <input type="number" id="poMultiBlank" min="0" max="30" value="0" class="w-n"> 行</label>
+          <button type="button" class="btn btn-primary btn-sm" id="poMultiAdd">選んだ部品を追加</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="poMultiCancel">閉じる</button>
+        </div>
       </div>
 
       <div class="po-form" style="margin-top:16px;">
@@ -850,6 +864,7 @@
       ROWS.map((r) => `<option value="${escapeHtml(r.id)}">${escapeHtml(r.drawingNo)}　${escapeHtml(r.productName || "")}（${escapeHtml(r.qty)}個）</option>`).join("") +
       `<option value="__blank__">（部品を選ばずに、空の行を追加）</option>`;
     document.getElementById("poDeleteBtn").style.visibility = po ? "visible" : "hidden";
+    document.getElementById("poMulti").hidden = true;
     renderPoLines();
     document.getElementById("poModal").classList.add("open");
   }
@@ -895,7 +910,7 @@
             }).join("")}
             <td class="num">${formatYen((Number(l.qty) || 0) * (Number(l.unitPrice) || 0))}</td>
             <td><select data-li="${i}" data-lk="itemId">${rowOptions(l.itemId)}</select></td>
-            <td><button type="button" class="btn btn-ghost btn-sm" data-ldel="${i}">削除</button></td>
+            <td class="po-line-btns"><button type="button" class="btn btn-ghost btn-sm" data-lcopy="${i}" title="この行をコピーして、すぐ下に追加します（結びつける部品は「なし」になります）">コピー</button><button type="button" class="btn btn-ghost btn-sm" data-ldel="${i}">削除</button></td>
           </tr>`).join("")
         : `<tr><td colspan="${cols.length + 4}" class="doc-empty">下の「＋ 部品を選んで追加…」から、注文する部品を選んでください。</td></tr>`}
       </tbody>`;
@@ -941,6 +956,17 @@
       const input = document.querySelector(`#poLines [data-li="${i}"][data-lk="due"]`);
       input.value = dueForInput(picker.value);
       delete input.dataset.prev;
+    }));
+    // 行のコピー(2026-12-13)：入力した内容をそのまま複製してすぐ下に入れる。
+    // 同じ部品の外注単価に二重に入らないように、結びつける部品は「なし」にする
+    document.querySelectorAll("#poLines [data-lcopy]").forEach((b) => b.addEventListener("click", () => {
+      const i = Number(b.dataset.lcopy);
+      const copy = { ...JSON.parse(JSON.stringify(poEditing.lines[i])), itemId: "" };
+      poEditing.lines.splice(i + 1, 0, copy);
+      renderPoLines();
+      const name = document.querySelector(`#poLines [data-li="${i + 1}"][data-lk="name"]`);
+      if (name) name.closest("tr").classList.add("po-line-new");
+      toast(`${i + 1}行目をコピーしました（${i + 2}行目）。違うところを直してください。`);
     }));
     document.querySelectorAll("#poLines [data-ldel]").forEach((b) => b.addEventListener("click", () => {
       poEditing.lines.splice(Number(b.dataset.ldel), 1);
@@ -1007,15 +1033,43 @@
 
   // 表の行(部品)から明細を作る。材料注文書では、材質と数量だけ引き継ぐ
   function addLineFromRow(id) {
+    const l = lineFromRow(id);
+    if (!l) return;
+    poEditing.lines.push(l);
+    renderPoLines();
+  }
+
+  /* ---------- 部品をまとめて追加(2026-12-13 社長のリクエスト) ---------- */
+  function openPoMulti() {
+    const used = new Set(poEditing.lines.map((l) => l.itemId).filter(Boolean));
+    document.getElementById("poMultiList").innerHTML = ROWS.length
+      ? ROWS.map((r) => `<label class="check-label po-multi-item"><input type="checkbox" value="${escapeHtml(r.id)}">
+          ${escapeHtml(r.drawingNo)}　${escapeHtml(r.productName || "")}（${escapeHtml(r.qty)}個）${used.has(r.id) ? `<small class="text-muted">明細にあり</small>` : ""}</label>`).join("")
+      : `<div class="text-muted">この案件には部品がまだありません。空の行の数を入れて追加できます。</div>`;
+    document.getElementById("poMultiAll").checked = false;
+    document.getElementById("poMultiBlank").value = ROWS.length ? 0 : 1;
+    document.getElementById("poMulti").hidden = false;
+  }
+  function addPoMulti() {
+    const ids = Array.from(document.querySelectorAll("#poMultiList input:checked")).map((el) => el.value);
+    const blanks = Math.max(0, Math.min(30, Number(document.getElementById("poMultiBlank").value) || 0));
+    if (!ids.length && !blanks) return toast("追加する部品にチェックを付けるか、空の行の数を入れてください。");
+    ids.forEach((id) => { const l = lineFromRow(id); if (l) poEditing.lines.push(l); });
+    for (let k = 0; k < blanks; k++) poEditing.lines.push(blankLine());
+    renderPoLines();
+    document.getElementById("poMulti").hidden = true;
+    toast(`明細に${ids.length + blanks}行追加しました。`);
+  }
+
+  function lineFromRow(id) {
     const r = ROWS.find((x) => x.id === id);
-    if (!r) return;
+    if (!r) return null;
     const l = blankLine();
     l.itemId = r.id;
     l.material = r.material || "";
     l.qty = r.qty || 1;
     if (poEditing.kind === "order") l.name = `${r.drawingNo}　${r.productName || ""}`.trim();
-    poEditing.lines.push(l);
-    renderPoLines();
+    return l;
   }
 
   function readPoForm() {
@@ -1982,6 +2036,11 @@
     }
     ev.target.value = "";
   });
+  document.getElementById("poMultiBtn").addEventListener("click", () => { if (poEditing) openPoMulti(); });
+  document.getElementById("poMultiAdd").addEventListener("click", addPoMulti);
+  document.getElementById("poMultiCancel").addEventListener("click", () => (document.getElementById("poMulti").hidden = true));
+  document.getElementById("poMultiAll").addEventListener("change", (ev) =>
+    document.querySelectorAll("#poMultiList input").forEach((el) => (el.checked = ev.target.checked)));
   document.getElementById("poSaveBtn").addEventListener("click", () => savePo(false));
   document.getElementById("poSavePrintBtn").addEventListener("click", () => savePo(true));
   document.getElementById("poDeleteBtn").addEventListener("click", removePo);
