@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>案件 | 未来栄 図面管理システム</title>
-<link rel="stylesheet" href="css/style.css?v=20261213g">
+<link rel="stylesheet" href="css/style.css?v=20261213h">
 </head>
 <body>
 
@@ -283,7 +283,7 @@
       </div>
 
       <div class="filter-label" style="margin:6px 0 8px;">明細 <span class="field-note">「結びつける部品」を選ぶと、その部品の外注単価（内訳）に自動で入ります。</span>
-        <button type="button" class="link-btn text-link po-material-add" id="poMaterialAdd" title="材質の欄の候補に、新しい材質を足します（全員の画面に出ます）">材質の新規登録</button></div>
+        <a href="partners.html?add=material" target="_blank" rel="noopener" class="text-link po-material-add" title="別のタブで材質の一覧を開きます。追加・削除・並べ替えをして保存し、戻ると候補に入ります">材質の新規登録</a></div>
       <div class="table-wrap"><table class="po-lines" id="poLines"></table></div>
       <!-- 明細の「名称」「単位」の選択肢(一覧から選ぶか、そのまま手入力もできる) -->
       <datalist id="poMatNameList">
@@ -430,7 +430,7 @@
 <script src="js/firebase-config.js?v=20261014a"></script>
 <script src="js/common.js?v=20261110c"></script>
 <script src="js/pdf-store.js?v=20261014a"></script>
-<script src="js/case-store.js?v=20261204d"></script>
+<script src="js/case-store.js?v=20261213a"></script>
 <script src="js/order-store.js?v=20261206a"></script>
 <script src="js/doc-store.js?v=20261213a"></script>
 <script src="js/pdf-split.js?v=20261020a"></script>
@@ -792,49 +792,24 @@
       .map((name) => `<option value="${escapeHtml(name)}"></option>`).join("");
   }
 
-  /* ---------- 材質の新規登録(2026-12-13 社長のリクエスト) ----------
-     画面に書いてある材質(poMaterialList)に、登録した材質を足す。登録した材質は settings/materials の list に入り、全員で共有。 */
-  const MATERIALS_DOC = db.collection("settings").doc("materials");
-  let materialsLoaded = false;
-  function addMaterialOptions(list) {
-    const dl = document.getElementById("poMaterialList");
-    const have = new Set(Array.from(dl.options).map((o) => o.value.toUpperCase()));
-    (list || []).forEach((m) => {
-      if (!m || have.has(m.toUpperCase())) return;
-      have.add(m.toUpperCase());
-      dl.insertAdjacentHTML("beforeend", `<option value="${escapeHtml(m)}"></option>`);
-    });
-  }
+  /* ---------- 材質の候補(2026-12-13 社長のリクエスト) ----------
+     「客先・外注先の登録」の材質の一覧(settings/materials。case-store.js の fetchPoMaterials)から作る。
+     注文書の画面を開いたときと、別のタブで登録して戻ってきたときに読み直す。 */
   async function loadMaterials() {
-    if (materialsLoaded) return;
     try {
-      const snap = await MATERIALS_DOC.get();
-      addMaterialOptions((snap.exists && snap.data().list) || []);
-      materialsLoaded = true;
+      const list = await fetchPoMaterials();
+      document.getElementById("poMaterialList").innerHTML = list.map((m) => `<option value="${escapeHtml(m)}"></option>`).join("");
     } catch (err) {
-      console.warn("登録した材質を読み込めませんでした", err);
+      console.warn("材質の一覧を読み込めませんでした(画面に書いてある候補のまま)", err);
     }
   }
-  document.getElementById("poMaterialAdd").addEventListener("click", async () => {
-    const name = (prompt("登録する材質を入れてください（例：SCM435）") || "").normalize("NFKC").trim().toUpperCase();
-    if (!name) return;
-    const exists = Array.from(document.getElementById("poMaterialList").options).some((o) => o.value.toUpperCase() === name.toUpperCase());
-    if (exists) return toast(`「${name}」はもう候補にあります。`);
-    try {
-      await MATERIALS_DOC.set({ list: firebase.firestore.FieldValue.arrayUnion(name) }, { merge: true });
-      addMaterialOptions([name]);
-      toast(`材質「${name}」を登録しました。材質の欄の候補に出ます。`);
-    } catch (err) {
-      console.error("材質を登録できませんでした", err);
-      toast("材質を登録できませんでした。");
-    }
-  });
 
   // 「外注先の新規登録」で別のタブに登録して戻ってきたら、登録した外注先を読み直して候補に入れる
   window.addEventListener("focus", async () => {
     if (!poEditing) return;
     await loadPartners();
     fillPoVendorList();
+    loadMaterials();
   });
 
   function openPoModal(kind, po) {

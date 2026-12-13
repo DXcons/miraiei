@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>客先・外注先の登録 | 未来栄 図面管理システム</title>
-<link rel="stylesheet" href="css/style.css?v=20261213g">
+<link rel="stylesheet" href="css/style.css?v=20261213h">
 <style>
   .pt-table { width: 100%; border-collapse: collapse; }
   .pt-table th { text-align: left; font-size: 0.85em; padding: 4px 6px; }
@@ -73,6 +73,16 @@
   </div>
 
   <div class="card pt-section">
+    <h2>材質（注文書の材質の候補）</h2>
+    <p class="pt-note">注文書・材料注文書の明細の「材質」の欄に出る候補です。<b>この表の上から順に並びます</b>（↑↓で並べ替え）。追加・削除・並べ替えをしたら「保存する」を押してください。候補にない材質も、注文書の欄に直接入れることはできます。</p>
+    <table class="pt-table pt-material-table">
+      <thead><tr><th>材質</th><th></th></tr></thead>
+      <tbody id="materialRows"></tbody>
+    </table>
+    <div class="pt-actions"><button type="button" class="btn btn-secondary btn-sm" id="addMaterial">＋ 材質を追加</button></div>
+  </div>
+
+  <div class="card pt-section">
     <h2>お振込先の口座（請求書）</h2>
     <p class="pt-note">請求書の下の「■ お振込先」に印字する口座です。口座を追加・削除したら「保存する」を押してください（客先の表の「請求書の振込先」に出てきます）。</p>
     <table class="pt-table">
@@ -102,7 +112,7 @@
 <script src="js/firebase-config.js?v=20261014a"></script>
 <script src="js/common.js?v=20261110c"></script>
 <script src="js/pdf-store.js?v=20261014a"></script>
-<script src="js/case-store.js?v=20261204d"></script>
+<script src="js/case-store.js?v=20261213a"></script>
 <script>
   const PT_CODE_LABELS = ["品番", "注文番号"];
   let loaded = false;
@@ -143,6 +153,19 @@
       </td>
     </tr>`;
   }
+
+  function materialRow(m) {
+    return `<tr>
+      <td>${ptInput("m-name", m, "例：SCM435")}</td>
+      <td class="pt-row-actions">
+        <button type="button" class="btn btn-ghost btn-sm" data-move="-1" title="1つ上へ">↑</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-move="1" title="1つ下へ">↓</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-del>削除</button>
+      </td>
+    </tr>`;
+  }
+  const renderMaterials = (list) => (document.getElementById("materialRows").innerHTML = list.map(materialRow).join(""));
+  const collectMaterials = () => cleanMaterialList(Array.from(document.querySelectorAll("#materialRows .m-name")).map((i) => i.value));
 
   function bankRow(b) {
     return `<tr data-id="${escapeHtml(b.id || "")}">
@@ -197,7 +220,7 @@
       if (ev.target.dataset.move === "-1") to.before(tr); else to.after(tr);
       tr.classList.add("pt-moved");
       setTimeout(() => tr.classList.remove("pt-moved"), 600);
-      document.getElementById("saveStatus").textContent = "並び順を変えました。「保存する」を押すと、注文書の宛先の候補もこの順になります。";
+      document.getElementById("saveStatus").textContent = "並び順を変えました。「保存する」を押すと、注文書の候補もこの順になります。";
     }
   });
   document.getElementById("addCustomer").addEventListener("click", () => {
@@ -205,6 +228,9 @@
   });
   document.getElementById("addBank").addEventListener("click", () => {
     document.getElementById("bankRows").insertAdjacentHTML("beforeend", bankRow({ id: "", bank: "", branch: "", kind: "普通", number: "", holder: "" }));
+  });
+  document.getElementById("addMaterial").addEventListener("click", () => {
+    document.getElementById("materialRows").insertAdjacentHTML("beforeend", materialRow(""));
   });
   document.getElementById("addVendor").addEventListener("click", () => {
     document.getElementById("vendorRows").insertAdjacentHTML("beforeend", vendorRow({ name: "", short: "", tel: "", address: "" }));
@@ -221,7 +247,10 @@
     try {
       await savePartners(p);
       render(p);
-      status.textContent = `保存しました（客先 ${p.customers.length}件・外注先 ${p.vendors.length}件・口座 ${p.banks.length}件）。`;
+      const materials = collectMaterials();
+      await savePoMaterials(materials);
+      renderMaterials(materials);
+      status.textContent = `保存しました（客先 ${p.customers.length}件・外注先 ${p.vendors.length}件・材質 ${materials.length}件・口座 ${p.banks.length}件）。`;
     } catch (err) {
       console.error(err);
       status.textContent = "保存できませんでした。通信を確認して、もう一度お試しください。";
@@ -256,8 +285,17 @@
     if (!ok) return;
     try {
       render(await fetchPartners());
+      renderMaterials(await fetchPoMaterials());
       loaded = true;
       // 注文書の画面の「外注先の新規登録」から来たときは、外注先の空の行を足して名前の欄へ(2026-12-13)
+      // 注文書の画面の「材質の新規登録」から来たときは、材質の空の行を足す
+      if (new URLSearchParams(location.search).get("add") === "material") {
+        document.getElementById("addMaterial").click();
+        const row = document.querySelector("#materialRows tr:last-child");
+        row.scrollIntoView({ block: "center" });
+        row.querySelector("input").focus();
+        toast("材質の行を足しました。材質を入れて、下の「保存する」を押してください。保存したら、注文書のタブに戻ると材質の候補に入ります。");
+      }
       if (new URLSearchParams(location.search).get("add") === "vendor") {
         document.getElementById("addVendor").click();
         const row = document.querySelector("#vendorRows tr:last-child");

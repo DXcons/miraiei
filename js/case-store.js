@@ -692,3 +692,28 @@ function closeCaseViewer() {
   if (frame) frame.innerHTML = "";
   releaseCaseViewerUrl();
 }
+
+/* ---------- 注文書の「材質」の候補(2026-12-13 社長のリクエスト) ----------
+   「客先・外注先の登録」の材質の一覧で追加・削除・並べ替えする。settings/materials の items(並び順どおり)。
+   まだ一覧を保存していないときは、これまで画面に書いてあった材質＋「材質の新規登録」で足した材質(list)。 */
+const DEFAULT_PO_MATERIALS = ["SS400", "SS400D", "S45C", "S45CD", "S50C", "STK", "STKM13A", "SUS304", "A5052"];
+
+function cleanMaterialList(list) {
+  const seen = new Set();
+  return (list || []).map((m) => String(m || "").normalize("NFKC").trim().toUpperCase()).filter((m) => {
+    const k = m.toUpperCase();
+    if (!m || seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
+async function fetchPoMaterials() {
+  const snap = await db.collection(PARTNERS_COLLECTION).doc("materials").get();
+  const d = snap.exists ? snap.data() : {};
+  return Array.isArray(d.items) ? cleanMaterialList(d.items) : cleanMaterialList([...DEFAULT_PO_MATERIALS, ...(d.list || [])]);
+}
+
+async function savePoMaterials(items) {
+  await db.collection(PARTNERS_COLLECTION).doc("materials").set({ items: cleanMaterialList(items) }, { merge: true });
+}
