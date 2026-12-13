@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>客先・外注先の登録 | 未来栄 図面管理システム</title>
-<link rel="stylesheet" href="css/style.css?v=20261213e">
+<link rel="stylesheet" href="css/style.css?v=20261213f">
 <style>
   .pt-table { width: 100%; border-collapse: collapse; }
   .pt-table th { text-align: left; font-size: 0.85em; padding: 4px 6px; }
@@ -64,7 +64,7 @@
 
   <div class="card pt-section">
     <h2>外注先・材料屋</h2>
-    <p class="pt-note">注文書の宛先や、直送するときの納入先の候補になります。略称は、Excelの「メーカー」「手配先」欄に入れていた短い名前です。</p>
+    <p class="pt-note">注文書の宛先や、直送するときの納入先の候補になります。<b>宛先の候補はこの表の上から順に並びます</b>（よく使う外注先は ↑ で上へ）。略称は、Excelの「メーカー」「手配先」欄に入れていた短い名前です。</p>
     <table class="pt-table">
       <thead><tr><th>名前</th><th>略称</th><th>TEL</th><th>住所</th><th></th></tr></thead>
       <tbody id="vendorRows"></tbody>
@@ -136,7 +136,11 @@
       <td>${ptInput("v-short", v.short)}</td>
       <td>${ptInput("v-tel", v.tel)}</td>
       <td>${ptInput("v-address", v.address)}</td>
-      <td><button type="button" class="btn btn-ghost btn-sm" data-del>削除</button></td>
+      <td class="pt-row-actions">
+        <button type="button" class="btn btn-ghost btn-sm" data-move="-1" title="1つ上へ（注文書の宛先の候補で上に出ます）">↑</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-move="1" title="1つ下へ">↓</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-del>削除</button>
+      </td>
     </tr>`;
   }
 
@@ -185,6 +189,16 @@
 
   document.addEventListener("click", (ev) => {
     if (ev.target.matches("[data-del]")) ev.target.closest("tr").remove();
+    // 外注先の並べ替え(注文書の宛先の候補はこの順。2026-12-13 ユーザー要望)。保存は「保存する」で
+    if (ev.target.matches("[data-move]")) {
+      const tr = ev.target.closest("tr");
+      const to = ev.target.dataset.move === "-1" ? tr.previousElementSibling : tr.nextElementSibling;
+      if (!to) return;
+      if (ev.target.dataset.move === "-1") to.before(tr); else to.after(tr);
+      tr.classList.add("pt-moved");
+      setTimeout(() => tr.classList.remove("pt-moved"), 600);
+      document.getElementById("saveStatus").textContent = "並び順を変えました。「保存する」を押すと、注文書の宛先の候補もこの順になります。";
+    }
   });
   document.getElementById("addCustomer").addEventListener("click", () => {
     document.getElementById("customerRows").insertAdjacentHTML("beforeend", customerRow({ key: "", sub: "", formalName: "", codeLabel: "品番", aliases: [] }));
