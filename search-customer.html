@@ -50,8 +50,8 @@
 <script src="js/firebase-config.js?v=20261014a"></script>
 <script src="js/common.js?v=20261110c"></script>
 <script src="js/pdf-store.js?v=20261014a"></script>
-<script src="js/case-store.js?v=20261213a"></script>
-<script src="js/order-store.js?v=20261213a"></script>
+<script src="js/case-store.js?v=20261214a"></script>
+<script src="js/order-store.js?v=20261214a"></script>
 <script>
   function renderCards(counts) {
     document.getElementById("customerGrid").innerHTML = CASE_CUSTOMER_GROUPS.map((g) => {
@@ -79,12 +79,12 @@
       });
       // 終わった取引の品番は足し、進行中の案件は数えない
       try {
-        (await fetchOrders()).filter((o) => o.caseCode).forEach((o) => {
+        (await fetchOrders()).filter((o) => caseRefOf(o)).forEach((o) => {
           const g = customerGroupOf(o.customer);
           const set = (codes[g] = codes[g] || new Set());
           // 見積もりで見送った案件(受注せず)は、過去の案件に数えない(2026-12-04)
-          if (isOrderClosed(o.status) && o.status !== "受注せず") set.add(String(o.caseCode).trim());
-          else set.delete(String(o.caseCode).trim());
+          if (isOrderClosed(o.status) && o.status !== "受注せず") set.add(caseRefOf(o));
+          else set.delete(caseRefOf(o));
         });
       } catch (err) {
         console.warn("取引を取得できませんでした", err);

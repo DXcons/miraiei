@@ -99,7 +99,7 @@
 <script src="js/firebase-config.js?v=20261014a"></script>
 <script src="js/common.js?v=20261110c"></script>
 <script src="js/pdf-store.js?v=20261014a"></script>
-<script src="js/case-store.js?v=20261213a"></script>
+<script src="js/case-store.js?v=20261214a"></script>
 <script>
   let PDF_DRAWINGS = [];
   let currentViewerId = null;
@@ -240,7 +240,7 @@
               <div class="r-meta">
                 <span class="badge badge-customer">${escapeHtml(customerDisplayName(d.customer))}</span>
                 ${optionBadgesHtml(d)}
-                ${d.drawingNo ? `<span class="dot">${escapeHtml(caseCodeLabel(customerGroupOf(d.customer)))}：${escapeHtml(d.productCode || "-")}　図面番号：${escapeHtml(d.drawingNo)}</span>` : ""}
+                ${d.drawingNo ? `<span class="dot">${escapeHtml(caseCodeLabel(customerGroupOf(d.customer)))}：${escapeHtml(caseCodeShown(d.productCode) || "-")}　図面番号：${escapeHtml(d.drawingNo)}</span>` : ""}
                 <span class="dot">図面作成日：${formatDrawingDate(d.drawingDate)}</span>
                 <span class="dot">${escapeHtml(d.fileName)}</span>
                 <span class="dot">${formatFileSize(d.fileSize)}</span>

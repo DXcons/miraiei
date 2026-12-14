@@ -98,8 +98,8 @@ function monthOfDate(dateText) {
 
 // その案件の部品(表の行)。allRows は fetchCaseItems() の結果
 function orderItemRows(order, allRows) {
-  if (!order || !order.caseCode || !allRows) return [];
-  const code = String(order.caseCode).trim();
+  const code = caseRefOf(order);
+  if (!code || !allRows) return [];
   const group = customerGroupOf(order.customer);
   return allRows.filter((d) => String(d.productCode || "").trim() === code && customerGroupOf(d.customer) === group);
 }
@@ -272,13 +272,37 @@ function compareOrderFiles(a, b) {
    取引(orders)は caseCode(品番。DIDは注文番号)を持ち、客先グループ＋品番で
    「過去の図面をさがす」の案件ページ(case-detail.html)と対応する。
    案件ページで追加した書類は orderFiles.orderId に「案件キー」を入れて保存するので、
-   取引を登録する前でも書類を貯めておける。 */
+   取引を登録する前でも書類を貯めておける。
+
+   2026-12-14 社長のリクエスト「品名/品番が同じでも別の案件にしたい(R/P品は同じ品番で何度も来る)」：
+   取引に caseRef(案件の見えない番号)を持たせ、書類・注文書・図番の表(caseItems の productCode)は caseRef でひもづける。
+   caseRef は登録したときに決めて変えない(品番を後から書き換えても書類が置き去りにならない)。
+   同じ客先・同じ品番の案件がすでにあれば「品番#r＋記号」にして別の案件にする。画面には #r… を出さない。
+   caseRef の無い前の取引は、これまでどおり caseCode(品番)がそのまま案件の番号。 */
+const caseRefOf = (order) => String((order && (order.caseRef || order.caseCode)) || "").trim();
+// CASE_REF_MARK・caseCodeShown(画面に出す品番)は case-store.js(図面の画面でも使うため)
+
 function caseKeyOf(groupKey, code) {
   return `case__${groupKey}__${String(code || "").trim()}`;
 }
 
 function orderCaseKey(order) {
-  return order && order.caseCode ? caseKeyOf(customerGroupOf(order.customer), order.caseCode) : null;
+  return caseRefOf(order) ? caseKeyOf(customerGroupOf(order.customer), caseRefOf(order)) : null;
+}
+
+// 新しい案件の番号を決める。同じ客先で同じ番号の案件(取引・表の行)がすでにあれば「品番#r＋記号」
+// exceptId：品番を書き換える取引自身は数えない
+function newCaseRef(orders, rows, customer, caseCode, exceptId) {
+  const code = String(caseCode || "").trim();
+  if (!code) return "";
+  const group = customerGroupOf(customer);
+  const taken = (ref) =>
+    orders.some((o) => o.id !== exceptId && customerGroupOf(o.customer) === group && caseRefOf(o) === ref) ||
+    (rows || []).some((d) => customerGroupOf(d.customer) === group && String(d.productCode || "").trim() === ref);
+  if (!taken(code)) return code;
+  let ref;
+  do { ref = code + CASE_REF_MARK + Date.now().toString(36).slice(-5) + Math.random().toString(36).slice(2, 4); } while (taken(ref));
+  return ref;
 }
 
 function caseDetailUrl(groupKey, code) {
@@ -287,7 +311,7 @@ function caseDetailUrl(groupKey, code) {
 
 // 案件(客先グループ＋品番)に対応する取引。無ければnull
 function findCaseOrder(orders, groupKey, code) {
-  return orders.find((o) => o.caseCode && String(o.caseCode).trim() === String(code).trim() &&
+  return orders.find((o) => caseRefOf(o) && caseRefOf(o) === String(code).trim() &&
     customerGroupOf(o.customer) === groupKey) || null;
 }
 

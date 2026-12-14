@@ -115,8 +115,8 @@
 <script src="js/firebase-config.js?v=20261014a"></script>
 <script src="js/common.js?v=20261110c"></script>
 <script src="js/pdf-store.js?v=20261014a"></script>
-<script src="js/case-store.js?v=20261213a"></script>
-<script src="js/order-store.js?v=20261213a"></script>
+<script src="js/case-store.js?v=20261214a"></script>
+<script src="js/order-store.js?v=20261214a"></script>
 <script>
   let ORDERS = [];
   let ROWS = [];
@@ -291,7 +291,7 @@
         <tbody>${list.map((e, i) => {
           const manual = e.row ? e.row.salesCategory : e.order.salesCategory;
           const isManual = SALES_CATEGORIES.includes(manual);
-          const url = e.order.caseCode ? caseDetailUrl(e.group === CASE_OTHER_GROUP ? customerGroupOf(e.order.customer) : e.group, e.order.caseCode) : "";
+          const url = caseRefOf(e.order) ? caseDetailUrl(e.group === CASE_OTHER_GROUP ? customerGroupOf(e.order.customer) : e.group, caseRefOf(e.order)) : "";
           return `<tr>
             <td>${escapeHtml(formatOrderDate(e.date))}</td>
             <td>${escapeHtml(customerDisplayName(e.order.customer))}</td>

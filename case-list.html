@@ -67,8 +67,8 @@
 <script src="js/firebase-config.js?v=20261014a"></script>
 <script src="js/common.js?v=20261110c"></script>
 <script src="js/pdf-store.js?v=20261014a"></script>
-<script src="js/case-store.js?v=20261213a"></script>
-<script src="js/order-store.js?v=20261213a"></script>
+<script src="js/case-store.js?v=20261214a"></script>
+<script src="js/order-store.js?v=20261214a"></script>
 <script>
   const params = new URLSearchParams(location.search);
   const groupKey = params.get("customer") || CASE_CUSTOMER_GROUPS[0].key;
@@ -80,8 +80,8 @@
   // 表の行がまだ無い案件(品番を登録した進行中の取引)も一覧に入れる
   function mergeOrders(cases, orders) {
     const byCode = new Map(cases.map((c) => [c.code, c]));
-    orders.filter((o) => o.caseCode && customerGroupOf(o.customer) === groupKey).forEach((o) => {
-      const code = String(o.caseCode).trim();
+    orders.filter((o) => caseRefOf(o) && customerGroupOf(o.customer) === groupKey).forEach((o) => {
+      const code = caseRefOf(o); // 案件の番号(同じ品番の別の案件は「品番#r…」。2026-12-14)
       if (byCode.has(code)) {
         byCode.get(code).order = o;
       } else {
@@ -174,7 +174,7 @@
       .filter(matchCad)
       .map((c) => ({ c, matched: kw ? c.rows.filter((r) => matchKeyword(r, kw)) : [] }))
       .filter(({ c, matched }) => !kw || matched.length > 0 ||
-        matchesSearch([c.code, c.order && c.order.productName], kw));
+        matchesSearch([caseCodeShown(c.code), c.order && c.order.caseCode, c.order && c.order.productName], kw));
 
     if (hits.length === 0) {
       const hidden = CASES.filter(isActiveCase).length;
@@ -216,7 +216,7 @@
                 const st = c.order ? orderStatusInfo(c.order.status) : null;
                 return `
                   <tr class="case-row" data-href="${escapeHtml(href)}">
-                    <td class="case-code"><a href="${escapeHtml(href)}">${escapeHtml(c.code)}</a></td>
+                    <td class="case-code"><a href="${escapeHtml(href)}">${escapeHtml((c.order && c.order.caseCode) || caseCodeShown(c.code))}</a></td>
                     <td>${st ? `<span class="status-pill ${st.cls}">${escapeHtml(c.order.status)}</span>` : `<span class="text-muted">—</span>`}</td>
                     <td>${caseHasCad(c) ? `<span class="badge badge-cad">CAD</span>` : `<span class="text-muted">—</span>`}</td>
                     <td class="case-names">${matched.length ? "一致：" : ""}${escapeHtml(label)}</td>

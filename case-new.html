@@ -63,8 +63,8 @@
 <script src="js/firebase-config.js?v=20261014a"></script>
 <script src="js/common.js?v=20261110c"></script>
 <script src="js/pdf-store.js?v=20261014a"></script>
-<script src="js/case-store.js?v=20261213a"></script>
-<script src="js/order-store.js?v=20261213a"></script>
+<script src="js/case-store.js?v=20261214a"></script>
+<script src="js/order-store.js?v=20261214a"></script>
 <script>
   let ITEMS = [];
   let ORDERS = [];
@@ -88,7 +88,7 @@
     document.getElementById("codeHeading").textContent = `② ${label}を入力する`;
     document.getElementById("codeInput").placeholder = `例：${label}`;
     const codes = new Set();
-    ITEMS.filter((d) => customerGroupOf(d.customer) === group).forEach((d) => codes.add(d.productCode));
+    ITEMS.filter((d) => customerGroupOf(d.customer) === group).forEach((d) => codes.add(caseCodeShown(d.productCode)));
     ORDERS.filter((o) => o.caseCode && customerGroupOf(o.customer) === group).forEach((o) => codes.add(o.caseCode));
     document.getElementById("codeList").innerHTML = Array.from(codes).sort()
       .map((c) => `<option value="${escapeHtml(c)}"></option>`).join("");

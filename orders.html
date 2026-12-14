@@ -430,9 +430,9 @@
 <script src="js/firebase-config.js?v=20261014a"></script>
 <script src="js/common.js?v=20261110c"></script>
 <script src="js/pdf-store.js?v=20261014a"></script>
-<script src="js/case-store.js?v=20261213a"></script>
+<script src="js/case-store.js?v=20261214a"></script>
 <script src="js/drawing-parts.js?v=20261213a"></script>
-<script src="js/order-store.js?v=20261213a"></script>
+<script src="js/order-store.js?v=20261214a"></script>
 <script src="js/doc-store.js?v=20261213c"></script>
 <script src="js/pdf-split.js?v=20261213a"></script>
 <script src="js/pdf-annotate.js?v=20261101a"></script>
@@ -848,8 +848,8 @@
   function detailProfitHtml(o) {
     if (!profitRows || !profitPos) return `<div class="detail-profit">粗利：読み込み中、または読み込めませんでした</div>`;
     const group = customerGroupOf(o.customer);
-    const rows = o.caseCode ? profitRows.filter((d) => customerGroupOf(d.customer) === group && d.productCode === o.caseCode) : [];
-    const key = o.caseCode ? caseKeyOf(group, o.caseCode) : "";
+    const rows = orderItemRows(o, profitRows);
+    const key = orderCaseKey(o) || "";
     const pos = key ? profitPos.filter((p) => p.caseKey === key) : [];
     const p = caseProfit(rows, pos, o.amount, o.makeType);
     const yen = (v, minus) => `<b class="${minus ? "is-minus" : ""}">${formatYen(v)}</b>`;
@@ -965,7 +965,7 @@
   function orderRowHtml(o, today, no) {
     const pending = NAV.view === "pending";
     const late = o.dueDate && o.dueDate < today && isBeforeDelivery(o.status);
-    const caseUrl = o.caseCode ? caseDetailUrl(customerGroupOf(o.customer), o.caseCode) : "";
+    const caseUrl = caseRefOf(o) ? caseDetailUrl(customerGroupOf(o.customer), caseRefOf(o)) : "";
     const make = orderMakeType(o.makeType);
     // 品名／品番は1つの列にまとめる。品番は案件のページへのリンク
     const code = caseUrl
@@ -2030,11 +2030,11 @@
         });
         orderFiles.push(saved);
         const drawingNo = docType === "図面" && part ? String(part.drawingNo || "").trim() : "";
-        if (drawingNo && !fields.caseCode) failed.push(`${file.name} の図番・品名・数量（品番が無いので表に入れられません）`);
-        if (drawingNo && fields.caseCode) {
+        if (drawingNo && !caseRefOf(fields)) failed.push(`${file.name} の図番・品名・数量（品番が無いので表に入れられません）`);
+        if (drawingNo && caseRefOf(fields)) {
           try {
             await saveDrawingPart({
-              customer: fields.customer, productCode: fields.caseCode, drawingNo,
+              customer: fields.customer, productCode: caseRefOf(fields), drawingNo,
               productName: String(part.productName || "").trim(),
               qty: part.qty === "" ? 0 : Number(part.qty) || 0,
               orderUnitPrice: part.orderUnitPrice ?? "",
@@ -2119,15 +2119,23 @@
     try {
       let message;
       let newOrderId = null;
+      const caseRows = fields.caseCode ? await fetchCaseItems().catch(() => profitRows || []) : [];
       if (editingId) {
+        // 案件の番号(caseRef)は、登録したときのまま変えない(品番を書き換えても書類・表が置き去りにならない)。
+        // caseRef の無い前の取引は、品番を書き換えるときに今の番号(前の品番)をcaseRefとして残す。
+        // 品番が無かった取引に品番を付けるときは、新しく番号を決める(書類は取引そのものに入っている)
+        const before = orders.find((o) => o.id === editingId) || {};
+        if (!before.caseRef) {
+          const oldRef = caseRefOf(before);
+          if (oldRef && oldRef !== fields.caseCode) fields.caseRef = oldRef;
+          else if (!oldRef && fields.caseCode) fields.caseRef = newCaseRef(orders, caseRows, fields.customer, fields.caseCode, editingId);
+        }
         await updateOrder(editingId, fields);
         message = "案件を更新しました";
       } else {
-        // 同じ客先・品番の案件がすでにあれば、二重に作らず、書類だけその案件に追加する
-        const same = fields.caseCode ? findCaseOrder(orders, customerGroupOf(fields.customer), fields.caseCode) : null;
-        if (same) {
-          message = "この品番の案件はすでにあったので、書類をその案件に追加しました";
-        } else {
+        // 品番が同じ案件がすでにあっても、別の案件として登録する(2026-12-14 社長のリクエスト。R/P品は同じ品番で何度も来る)
+        fields.caseRef = newCaseRef(orders, caseRows, fields.customer, fields.caseCode);
+        {
           if (quoteMode) {
             // 見積もり依頼：受注日・受注№は「受注」を押したときに入れる
             fields.status = QUOTE_STATUS;
@@ -2145,8 +2153,9 @@
       }
       // 書類は案件キー(客先グループ＋品番)に保存する。品番の無い昔の取引は取引そのものに
       if (newDocs.length) {
-        const key = fields.caseCode ? caseKeyOf(customerGroupOf(fields.customer), fields.caseCode) : (editingId || newOrderId);
-        const failed = await uploadNewDocs(key, fields);
+        const saved = { ...(orders.find((o) => o.id === editingId) || {}), ...fields };
+        const key = orderCaseKey(saved) || editingId || newOrderId;
+        const failed = await uploadNewDocs(key, saved);
         if (failed.length) message += `。ただし保存できなかった書類があります：${failed.join("、")}`;
         else message += "（書類も保存しました）";
       }
@@ -2195,7 +2204,7 @@
   const partsEditor = createDrawingPartsEditor({
     rows: () => docsCaseRows,
     customer: () => (currentDocsOrder() || {}).customer || "",
-    productCode: () => String((currentDocsOrder() || {}).caseCode || "").trim(),
+    productCode: () => caseRefOf(currentDocsOrder()),
     rerender: () => renderDocsList(),
     onSaved: () => { invCaseItems = null; }, // 請求書の画面は読み直す
     drawingFiles: () => (currentDocsOrder() ? filesOfOrder(currentDocsOrder()).filter((f) => orderDocType(f) === "図面") : []),
@@ -2207,18 +2216,16 @@
       const o = currentDocsOrder();
       const caseKey = orderCaseKey(o);
       return { key: caseKey || o.id, caseKey: caseKey || "", orderId: o.id, groupKey: customerGroupOf(o.customer),
-        caseCode: String(o.caseCode || "").trim(), customer: o.customer, title: `${o.customer}　${o.productName || ""}　${o.caseCode || ""}`.trim() };
+        caseCode: caseRefOf(o), customer: o.customer, title: `${o.customer}　${o.productName || ""}　${o.caseCode || ""}`.trim() };
     },
   });
   partsEditor.bind(document.getElementById("docsList"));
 
   async function loadDocsCaseRows(order) {
     docsCaseRows = [];
-    if (!order.caseCode) return;
+    if (!caseRefOf(order)) return;
     try {
-      const group = customerGroupOf(order.customer);
-      docsCaseRows = (await fetchCaseItems()).filter((d) =>
-        customerGroupOf(d.customer) === group && String(d.productCode || "").trim() === String(order.caseCode).trim());
+      docsCaseRows = orderItemRows(order, await fetchCaseItems());
     } catch (err) {
       console.warn("案件の表を読み込めませんでした", err);
     }

@@ -717,3 +717,7 @@ async function fetchPoMaterials() {
 async function savePoMaterials(items) {
   await db.collection(PARTNERS_COLLECTION).doc("materials").set({ items: cleanMaterialList(items) }, { merge: true });
 }
+
+// 同じ品番の別の案件の番号は「品番#r＋記号」(order-store.js の newCaseRef)。画面に出す品番は #r… を外す(2026-12-14)
+const CASE_REF_MARK = "#r";
+const caseCodeShown = (code) => String(code || "").replace(/#r[0-9a-z]+$/i, "");

@@ -451,8 +451,8 @@
 <script src="js/firebase-config.js?v=20261014a"></script>
 <script src="js/common.js?v=20261110c"></script>
 <script src="js/pdf-store.js?v=20261014a"></script>
-<script src="js/case-store.js?v=20261213a"></script>
-<script src="js/order-store.js?v=20261213a"></script>
+<script src="js/case-store.js?v=20261214a"></script>
+<script src="js/order-store.js?v=20261214a"></script>
 <script src="js/doc-store.js?v=20261213c"></script>
 <script src="js/pdf-split.js?v=20261213a"></script>
 <script src="js/pdf-annotate.js?v=20261101a"></script>
@@ -461,7 +461,9 @@
   const params = new URLSearchParams(location.search);
   const groupKey = params.get("customer") || CASE_CUSTOMER_GROUPS[0].key;
   const code = (params.get("code") || "").trim();
+  // code は案件の番号(caseRef)。同じ品番の別の案件は「品番#r…」になるので、画面には shownCode()(取引の品番)を出す(2026-12-14)
   const caseKey = caseKeyOf(groupKey, code);
+  const shownCode = () => (typeof ORDER !== "undefined" && ORDER && ORDER.caseCode) || caseCodeShown(code);
   // 進行中の一覧の「書類を作成する」から開いたとき(mode=make)は、書類づくりに要る部分だけを出す
   // (納期・ステータス、検索欄、表が空のときの案内は隠す。粗利の集計は出す)
   const MAKE_MODE = params.get("mode") === "make";
@@ -481,9 +483,9 @@
   const listHref = `case-list.html?customer=${encodeURIComponent(groupKey)}`;
   document.getElementById("crumbCustomer").textContent = groupKey;
   document.getElementById("crumbCustomer").href = listHref;
-  document.getElementById("crumbCode").textContent = code;
-  document.getElementById("pageTitle").textContent = `${groupLabel(groupKey)}　${codeLabel} ${code}`;
-  document.title = `${code}（${groupLabel(groupKey)}） | 未来栄 図面管理システム`;
+  document.getElementById("crumbCode").textContent = caseCodeShown(code);
+  document.getElementById("pageTitle").textContent = `${groupLabel(groupKey)}　${codeLabel} ${caseCodeShown(code)}`;
+  document.title = `${caseCodeShown(code)}（${groupLabel(groupKey)}） | 未来栄 図面管理システム`;
   document.getElementById("keyword").value = params.get("q") || "";
   document.getElementById("importLink").href = `case-import.html?customer=${encodeURIComponent(groupKey)}`;
 
@@ -511,9 +513,9 @@
     const view = ORDER && isShipped(ORDER.status) ? "shipped" : "pending";
     document.getElementById("breadcrumb").innerHTML = active
       ? `<a href="home.html">ホーム</a> ＞ <a href="orders.html">進行中の案件を管理する</a> ＞
-         <a href="orders.html?view=${view}">${view === "shipped" ? "出荷済み" : "出荷待ち"}</a> ＞ ${escapeHtml(code)}`
+         <a href="orders.html?view=${view}">${view === "shipped" ? "出荷済み" : "出荷待ち"}</a> ＞ ${escapeHtml(shownCode())}`
       : `<a href="home.html">ホーム</a> ＞ <a href="search-customer.html">過去の案件を管理する</a> ＞
-         <a href="${escapeHtml(listHref)}">${escapeHtml(groupLabel(groupKey))}</a> ＞ ${escapeHtml(code)}`;
+         <a href="${escapeHtml(listHref)}">${escapeHtml(groupLabel(groupKey))}</a> ＞ ${escapeHtml(shownCode())}`;
   }
 
   function renderInfo() {
@@ -624,7 +626,7 @@
   // 一覧に出す品名の初期値：「コモンベース ほか78点」のように表の品名から作る
   function defaultProductName() {
     const names = ROWS.map((r) => r.productName).filter(Boolean);
-    if (!names.length) return code;
+    if (!names.length) return shownCode();
     return names.length > 1 ? `${names[0]} ほか${names.length - 1}点` : names[0];
   }
 
@@ -644,7 +646,9 @@
       : caseCustomerName();
     const fields = {
       customer,
-      caseCode: code,
+      // 品番は取引の品番のまま。案件の番号(caseRef)は URL の code(この案件のページの番号)
+      caseCode: ORDER ? ORDER.caseCode || caseCodeShown(code) : caseCodeShown(code),
+      ...(ORDER && !ORDER.caseRef && ORDER.caseCode === code ? {} : { caseRef: code }),
       site: readSite(),
       orderDate: document.getElementById("orderReceived").value,
       dueDate: document.getElementById("orderDueUnknown").checked ? "" : document.getElementById("orderDue").value,
@@ -1169,7 +1173,7 @@
       name: `${r.drawingNo}　${r.productName || ""}`.trim(),
       qty: r.qty || "", unit: "個", unitPrice: r.orderUnitPrice ?? "",
       // DIDは注文番号ごとに備考へ入れていた
-      note: codeLabel === "注文番号" ? r.productCode : "",
+      note: codeLabel === "注文番号" ? shownCode() : "",
     }));
     renderDnLines();
     document.getElementById("dnModal").classList.add("open");
@@ -1597,7 +1601,7 @@
             <tbody>
               ${rows.map((r) => `
                 <tr class="${r.needsCheck ? "row-check" : ""}" data-id="${escapeHtml(r.id)}">
-                  <td>${escapeHtml(r.productCode)}</td>
+                  <td>${escapeHtml(shownCode())}</td>
                   <td class="case-name">
                     ${escapeHtml(r.productName)}
                     ${makeBadgeHtml(r)}
@@ -1795,11 +1799,11 @@
       title: `${r.productName}（図面番号 ${r.drawingNo}）`,
       metaHtml: `
         <span class="badge badge-customer">${escapeHtml(customerDisplayName(r.customer))}</span>
-        <span>${escapeHtml(codeLabel)}：${escapeHtml(r.productCode)}</span>
+        <span>${escapeHtml(codeLabel)}：${escapeHtml(shownCode())}</span>
         <span>受注単価：${formatYen(r.orderUnitPrice)}</span>
         <span>外注単価：${formatYen(r.outsourceUnitPrice)}</span>
         <span>材質：${escapeHtml(r.material || "-")}</span>`,
-      fileName: `${r.productCode}_${r.drawingNo}.pdf`,
+      fileName: `${shownCode()}_${r.drawingNo}.pdf`,
       loadBlob: () => loadPdfBlob(r.drawingId, "application/pdf"),
     });
   }
@@ -2297,8 +2301,8 @@
     const ok = await initPage();
     if (!ok) return;
     codeLabel = caseCodeLabel(groupKey);
-    document.getElementById("pageTitle").textContent = `${groupLabel(groupKey)}　${codeLabel} ${code}`;
-    document.title = `${code}（${groupLabel(groupKey)}） | 未来栄 図面管理システム`; // 客先の設定を読んだあとの正式名称で
+    document.getElementById("pageTitle").textContent = `${groupLabel(groupKey)}　${codeLabel} ${caseCodeShown(code)}`;
+    document.title = `${caseCodeShown(code)}（${groupLabel(groupKey)}） | 未来栄 図面管理システム`; // 客先の設定を読んだあとの正式名称で
     try {
       const items = await fetchCaseItemsByGroup(groupKey);
       ROWS = sortRows(items.filter((d) => d.productCode === code));
@@ -2312,6 +2316,12 @@
     try {
       ALL_ORDERS = await fetchOrders();
       ORDER = findCaseOrder(ALL_ORDERS, groupKey, code);
+      // 品番を後から書き換えた案件は、今の品番を出す
+      if (ORDER && ORDER.caseCode) {
+        document.getElementById("crumbCode").textContent = ORDER.caseCode;
+        document.getElementById("pageTitle").textContent = `${groupLabel(groupKey)}　${codeLabel} ${ORDER.caseCode}`;
+        document.title = `${ORDER.caseCode}（${groupLabel(groupKey)}） | 未来栄 図面管理システム`;
+      }
     } catch (err) {
       console.warn("取引を取得できませんでした", err);
     }
