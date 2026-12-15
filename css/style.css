@@ -4223,3 +4223,11 @@ body:not(.make-mode) .make-only {
 .reuse-files { display: flex; flex-direction: column; gap: 2px; padding-left: 22px; max-height: 220px; overflow-y: auto; }
 .reuse-files .check-label { font-weight: 400; font-size: 14px; }
 .reuse-type { display: inline-block; min-width: 6.5em; font-size: 12px; color: #fff; background: #8a7f74; border-radius: 4px; padding: 0 6px; margin-right: 4px; text-align: center; }
+
+/* 過去の案件(2026-12-15)：すべての客先から探す・管理者用のリンク・出荷日 */
+.all-search { margin-bottom: 18px; }
+.all-search-row { display: flex; gap: 8px; margin-top: 8px; }
+.all-search-row input { flex: 1; min-width: 0; }
+.admin-link { margin-top: 24px; font-size: 13px; text-align: right; opacity: .75; }
+.case-table .case-ship { font-weight: 700; white-space: nowrap; }
+.case-table .cad-check { font-size: 13px; white-space: nowrap; }
