@@ -254,14 +254,14 @@ function orderDocType(file) {
 // 書類の並び順(2026-12-06 ユーザー要望)：PDFを分割した図面など、名前に「_p12」のようなページ番号があるものは
 // ページ番号順(p2, p10, p115 …)。それ以外は登録した順。
 function orderFilePageNo(f) {
-  // 「_p12」のほか、2枚以上をまとめた図面の「_p12-13」も(最初のページの番号で並べる)
-  const m = String(f.fileName || "").match(/_p(\d+)(?:-\d+)?\.[a-z0-9]+$/i);
+  // 「_p12」のほか、2枚以上をまとめた図面の「_p12-13」「_p1+5」も(最初のページの番号で並べる)
+  const m = String(f.fileName || "").match(/_p(\d+)(?:[-+]\d+)*\.[a-z0-9]+$/i);
   return m ? Number(m[1]) : null;
 }
 function compareOrderFiles(a, b) {
   const pa = orderFilePageNo(a), pb = orderFilePageNo(b);
   if (pa !== null && pb !== null) {
-    const base = (f) => String(f.fileName || "").replace(/_p\d+(?:-\d+)?\.[a-z0-9]+$/i, "");
+    const base = (f) => String(f.fileName || "").replace(/_p\d+(?:[-+]\d+)*\.[a-z0-9]+$/i, "");
     return base(a).localeCompare(base(b), "ja") || pa - pb ||
       (a.createdAtText || "").localeCompare(b.createdAtText || "");
   }

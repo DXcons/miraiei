@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>進行中の案件を管理する | 未来栄 図面管理システム</title>
-<link rel="stylesheet" href="css/style.css?v=20261213j">
+<link rel="stylesheet" href="css/style.css?v=20261215a">
 </head>
 <body>
 
@@ -198,6 +198,14 @@
           <option value="未手配">未手配</option>
           <option value="手配済み">手配済み</option>
         </select>
+      </div>
+
+      <!-- 流用して登録(2026-12-15 社長のリクエスト)：前の案件の書類・図番の表・注文書をコピーする -->
+      <div class="field reuse-block" id="reuseBlock" hidden>
+        <label>流用する中身 <span id="reuseFrom" class="reuse-from"></span></label>
+        <div class="field-note">☑を付けたものを、新しい案件にコピーします。コピーなので、新しい案件で書き込んだり直したりしても、元の案件は変わりません。
+          図番の表は単価もそのまま入ります。注文書は発行日を今日にしてコピーします（あとで案件のページで直せます）。出荷日・請求の記録はコピーしません。</div>
+        <div id="reuseList" class="reuse-list"></div>
       </div>
 
       <!-- 書類のアップロード -->
@@ -431,10 +439,10 @@
 <script src="js/common.js?v=20261110c"></script>
 <script src="js/pdf-store.js?v=20261014a"></script>
 <script src="js/case-store.js?v=20261214a"></script>
-<script src="js/drawing-parts.js?v=20261213a"></script>
-<script src="js/order-store.js?v=20261214a"></script>
+<script src="js/drawing-parts.js?v=20261215a"></script>
+<script src="js/order-store.js?v=20261215a"></script>
 <script src="js/doc-store.js?v=20261213c"></script>
-<script src="js/pdf-split.js?v=20261213a"></script>
+<script src="js/pdf-split.js?v=20261215a"></script>
 <script src="js/pdf-annotate.js?v=20261101a"></script>
 <script>
   let orders = [];
@@ -1027,6 +1035,7 @@
               ? `<a class="icon-btn" href="${escapeHtml(caseUrl)}&mode=make#docMakeArea" title="書類を作成する（外注先への注文書・材料注文書・納品書）">📝<span>作成</span></a>`
               : ""}
             <button type="button" class="icon-btn" data-edit="${o.id}" title="編集">✏️<span>編集</span></button>
+            <button type="button" class="icon-btn" data-reuse="${o.id}" title="この案件の図面・注文書などをコピーして、新しい案件を登録します（R/P品・類似品）">📋<span>流用</span></button>
           </div>
         </td>
       </tr>${openDetails.has(o.id) ? detailRowHtml(o, pending ? 8 : 9) : ""}`;
@@ -1295,6 +1304,8 @@
     }
     const editBtn = ev.target.closest("[data-edit]");
     if (editBtn) openOrderModal(editBtn.dataset.edit);
+    const reuseBtn = ev.target.closest("[data-reuse]");
+    if (reuseBtn) openReuseModal({ orderId: reuseBtn.dataset.reuse });
   });
 
   // 外注次加工の日程：日付を選んだ／消した、または「外注次加工あり」を切り替えたらすぐ保存する
@@ -1738,6 +1749,8 @@
   }
 
   function openOrderModal(id, mode) {
+    reuseSrc = null;
+    document.getElementById("reuseBlock").hidden = true;
     const order = id ? orders.find((o) => o.id === id) : null;
     editingId = order ? order.id : null;
     // 見積もり依頼の欄は、見積もりとして登録するとき・見積もり中や見送った案件・見積もりから受注した案件で出す
@@ -1797,6 +1810,168 @@
 
     setExtraOpen(false); // 「その他の項目」は閉じた状態から始める
     document.getElementById("orderModal").classList.add("open");
+  }
+
+  /* ---------- 流用して登録(2026-12-15 社長のリクエスト) ----------
+     R/P品・類似品のとき、前の案件(出荷待ち・出荷済み・過去の実績)から、
+     客先・品名・品番などの項目と、書類・図番の表・注文書をコピーして新しい案件を作る。
+     src: { orderId } (アプリで登録した案件) または { groupKey, code } (取り込んだ昔の案件など、取引の無い案件) */
+  let reuseSrc = null;
+
+  async function openReuseModal(src) {
+    const order = src.orderId ? orders.find((o) => o.id === src.orderId) : null;
+    const groupKey = order ? customerGroupOf(order.customer) : src.groupKey;
+    const ref = order ? caseRefOf(order) : String(src.code || "");
+    if (!groupKey || (!order && !ref)) return toast("流用する案件が見つかりませんでした。");
+    let allRows = profitRows, allPos = profitPos;
+    if (!allRows || !allPos) {
+      try { [allRows, allPos] = await Promise.all([fetchCaseItems(), fetchAllPurchaseOrders()]); }
+      catch (err) { console.error(err); return toast("流用する案件のデータを読めませんでした。"); }
+    }
+    const rows = order ? orderItemRows(order, allRows)
+      : allRows.filter((r) => customerGroupOf(r.customer) === groupKey && r.productCode === ref);
+    // 図番が同じ行が2つ以上あるとき(昔の案件で同じ図面を何度も受注したもの)は、いちばん新しい注文の行を使う
+    const byNo = new Map();
+    rows.slice().sort((a, b) => String(a.orderDate || "").localeCompare(String(b.orderDate || "")))
+      .forEach((r) => byNo.set(String(r.drawingNo || r.id), r));
+    const key = order ? orderCaseKey(order) : caseKeyOf(groupKey, ref);
+    const files = orderFiles.filter((f) => (key && f.orderId === key) || (order && f.orderId === order.id))
+      .slice().sort(compareOrderFiles);
+    const pos = key ? (allPos || []).filter((p) => p.caseKey === key) : [];
+    const sample = order || rows[0] || {};
+
+    openOrderModal(null);
+    reuseSrc = { order, groupKey, ref, files, rows: Array.from(byNo.values()), pos };
+    document.getElementById("orderModalTitle").textContent = "前の案件を流用して登録する";
+    // 項目：客先・品名・品番・区分などをコピー。納期・受注日・受注№は新しく
+    const v = (k) => (order && order[k] !== undefined && order[k] !== null ? order[k] : "");
+    setRadio("orderBranch", v("branch"));
+    setRadio("orderMake", v("makeType"));
+    renderCustomerSelect(sample.customer || groupLabel(groupKey));
+    renderSiteSelect(readCustomer(), order ? orderSiteOf(order) : "");
+    document.getElementById("orderProduct").value = order ? order.productName || "" : (rows[0] && rows[0].productName) || "";
+    document.getElementById("orderCaseCode").value = order ? order.caseCode || caseCodeShown(ref) : caseCodeShown(ref);
+    document.getElementById("orderCountTotal").value = v("countTotal");
+    document.getElementById("orderCountUnit").value = v("countUnit") === "式" ? "式" : "種";
+    document.getElementById("orderCountFactory").value = v("countFactory");
+    document.getElementById("orderCountOutsource").value = v("countOutsource");
+    document.getElementById("orderOutShipTo").value = v("outShipTo");
+    document.getElementById("orderSalesStaff").value = v("salesStaff");
+    document.getElementById("orderOutsourceNext").checked = !!order && hasOutsourceNext(order);
+    const procs = order ? nextProcessesOf(order) : [];
+    document.querySelectorAll('input[name="orderNextProc"]').forEach((el) => { el.checked = procs.includes(el.value); });
+    syncOutsourceNext();
+
+    const from = [order ? customerDisplayName(order.customer) : groupLabel(groupKey),
+      [order ? order.productName : "", caseCodeShown(ref)].filter(Boolean).join(" ／ "),
+      order && order.orderNo ? `受注№ ${order.orderNo}` : ""].filter(Boolean).join("　");
+    document.getElementById("reuseFrom").textContent = `（元の案件：${from}）`;
+    const list = [];
+    if (reuseSrc.files.length) {
+      list.push(`<div class="reuse-head"><label class="check-label"><input type="checkbox" data-reuse-all="file" checked> 書類 ${reuseSrc.files.length}件</label></div>`);
+      list.push(`<div class="reuse-files">${reuseSrc.files.map((f) => `
+        <label class="check-label"><input type="checkbox" data-reuse-file="${escapeHtml(f.id)}" ${f.docType === "客先からの注文書" ? "" : "checked"}>
+          <span class="reuse-type">${escapeHtml(f.docType)}</span> ${escapeHtml(f.fileName)}</label>`).join("")}</div>`);
+    }
+    if (reuseSrc.rows.length) {
+      list.push(`<div class="reuse-head"><label class="check-label"><input type="checkbox" id="reuseRows" checked> 図番の表 ${reuseSrc.rows.length}行（図番・品名・数量・材質・受注単価・外注単価）</label></div>`);
+    }
+    if (reuseSrc.pos.length) {
+      list.push(`<div class="reuse-head"><label class="check-label"><input type="checkbox" data-reuse-all="po" checked> 注文書 ${reuseSrc.pos.length}件</label></div>`);
+      list.push(`<div class="reuse-files">${reuseSrc.pos.map((p) => `
+        <label class="check-label"><input type="checkbox" data-reuse-po="${escapeHtml(p.id)}" checked>
+          <span class="reuse-type">${escapeHtml(PO_KINDS[p.kind] || "注文書")}</span> ${escapeHtml(p.vendor || "")}（${escapeHtml(formatOrderDate(p.issueDate))}・明細${(p.lines || []).length}行）</label>`).join("")}</div>`);
+    }
+    if (!list.length) list.push(`<div class="field-note">この案件には、コピーできる書類・表・注文書がありません（項目だけコピーします）。</div>`);
+    document.getElementById("reuseList").innerHTML = list.join("");
+    document.getElementById("reuseBlock").hidden = false;
+  }
+
+  document.getElementById("reuseList").addEventListener("change", (ev) => {
+    const all = ev.target.closest("[data-reuse-all]");
+    if (!all) return;
+    const sel = all.dataset.reuseAll === "file" ? "[data-reuse-file]" : "[data-reuse-po]";
+    document.querySelectorAll(`#reuseList ${sel}`).forEach((el) => { el.checked = all.checked; });
+  });
+
+  // 新しい案件(key)に、選んだ書類・図番の表・注文書をコピーする。コピーできなかったものの一覧を返す
+  async function copyReuse(key, saved) {
+    const src = reuseSrc;
+    const box = document.getElementById("reuseList");
+    const status = document.getElementById("newDocStatus");
+    const checked = (sel) => { const el = box.querySelector(sel); return !!(el && el.checked); };
+    const failed = [];
+    const fileMap = {};
+    const files = src.files.filter((f) => checked(`[data-reuse-file="${CSS.escape(f.id)}"]`));
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i];
+      try {
+        status.textContent = `流用：${i + 1} / ${files.length} 件目「${f.fileName}」をコピー中…`;
+        const blob = await loadOrderFileBlob(f.id, f.mimeType);
+        const copy = await saveOrderFile(key, f.docType, new File([blob], f.fileName, { type: f.mimeType }));
+        orderFiles.push(copy);
+        fileMap[f.id] = copy.id;
+      } catch (err) {
+        console.error("書類をコピーできませんでした", err);
+        failed.push(f.fileName);
+      }
+    }
+    const ref = caseRefOf(saved);
+    const newRows = [];
+    const rowMap = {};
+    if (checked("#reuseRows") && src.rows.length) {
+      if (!ref) failed.push("図番の表（品番が無いので表を作れません）");
+      else {
+        status.textContent = "流用：図番の表をコピー中…";
+        for (const r of src.rows) {
+          // 注文書から入った外注の内訳は、注文書をコピーしたときに入れ直す(コピーしないなら外す)
+          const costs = caseCostLines(r).filter((c) => !c.poId);
+          const item = {
+            customer: saved.customer, productCode: ref,
+            drawingNo: r.drawingNo || "", productName: r.productName || "", qty: r.qty || 0, material: r.material || "",
+            orderDate: "", orderSlipNo: "", quoteNo: "", quoteDate: "",
+            orderUnitPrice: r.orderUnitPrice ?? null,
+            costs,
+            outsourceUnitPrice: costs.length ? sumCostLines(costs) : caseCostLines(r).length ? null : r.outsourceUnitPrice ?? null,
+            outsourcer: costs.length ? costVendors(costs).join("、") : caseCostLines(r).length ? "" : r.outsourcer || "",
+            outsourceQty: r.qty || 0,
+            makeBy: r.makeBy || "", note: r.note || "", needsCheck: false,
+            salesCategory: r.salesCategory || "",
+            drawingFileId: r.drawingFileId ? fileMap[r.drawingFileId] || "" : "",
+            drawingId: r.drawingId || "", drawingPage: r.drawingPage ?? null,
+          };
+          const id = caseItemId(item.customer, item);
+          try {
+            const data = { ...item, docId: "", sourceFile: "", manual: true,
+              createdBy: auth.currentUser ? auth.currentUser.email : "",
+              createdAt: firebase.firestore.FieldValue.serverTimestamp() };
+            await db.collection(CASE_ITEM_COLLECTION).doc(id).set(data);
+            newRows.push({ id, ...data });
+            rowMap[r.id] = id;
+          } catch (err) {
+            console.error("表の行をコピーできませんでした", err);
+            failed.push(`表の行 ${r.drawingNo || ""}`);
+          }
+        }
+      }
+    }
+    const pos = src.pos.filter((p) => checked(`[data-reuse-po="${CSS.escape(p.id)}"]`));
+    for (const p of pos) {
+      try {
+        status.textContent = `流用：注文書（${p.vendor || ""}）をコピー中…`;
+        const po = { ...p, caseKey: key, groupKey: customerGroupOf(saved.customer), caseCode: ref,
+          issueDate: todayText(), orderNo: saved.orderNo || "",
+          lines: (p.lines || []).map((l) => ({ ...l, itemId: l.itemId ? rowMap[l.itemId] || "" : "" })) };
+        delete po.id; delete po.updatedAt; delete po.updatedBy;
+        const savedPo = await savePurchaseOrder(po, newRows);
+        if (profitPos) profitPos.push(savedPo);
+      } catch (err) {
+        console.error("注文書をコピーできませんでした", err);
+        failed.push(`注文書（${p.vendor || ""}）`);
+      }
+    }
+    status.textContent = "";
+    return failed;
   }
 
   function setExtraOpen(open) {
@@ -2135,6 +2310,7 @@
       } else {
         // 品番が同じ案件がすでにあっても、別の案件として登録する(2026-12-14 社長のリクエスト。R/P品は同じ品番で何度も来る)
         fields.caseRef = newCaseRef(orders, caseRows, fields.customer, fields.caseCode);
+        if (reuseSrc && reuseSrc.order && reuseSrc.order.hasCad) fields.hasCad = true; // 流用：CADデータも引き継ぐ
         {
           if (quoteMode) {
             // 見積もり依頼：受注日・受注№は「受注」を押したときに入れる
@@ -2150,6 +2326,12 @@
           message = "案件を登録しました（出荷待ちに入ります）";
           }
         }
+      }
+      // 流用して登録：前の案件の書類・表・注文書をコピーする(新しく足した書類より先に)
+      if (reuseSrc && !editingId && newOrderId) {
+        const saved = { ...fields };
+        const failed = await copyReuse(orderCaseKey(saved) || newOrderId, saved);
+        message += failed.length ? `。ただしコピーできなかったものがあります：${failed.join("、")}` : "（前の案件の中身もコピーしました）";
       }
       // 書類は案件キー(客先グループ＋品番)に保存する。品番の無い昔の取引は取引そのものに
       if (newDocs.length) {
@@ -2718,6 +2900,14 @@
     document.getElementById("vendorList").innerHTML =
       PARTNER_VENDORS.map((v) => `<option value="${escapeHtml(v.name)}">`).join("");
     await reload();
+    // 案件のページ・過去の案件の一覧の「流用して登録」から来たとき
+    const rp = new URLSearchParams(location.search);
+    if (rp.get("reuse") || rp.get("reuseCode")) {
+      const src = rp.get("reuse") ? { orderId: rp.get("reuse") } : { groupKey: rp.get("reuseGroup") || "", code: rp.get("reuseCode") };
+      rp.delete("reuse"); rp.delete("reuseGroup"); rp.delete("reuseCode");
+      history.replaceState(null, "", "orders.html" + (rp.toString() ? "?" + rp : ""));
+      openReuseModal(src);
+    }
   })();
 </script>
 

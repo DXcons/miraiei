@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>案件 | 未来栄 図面管理システム</title>
-<link rel="stylesheet" href="css/style.css?v=20261213j">
+<link rel="stylesheet" href="css/style.css?v=20261215a">
 </head>
 <body>
 
@@ -59,8 +59,10 @@
           ファイルを選ぶ
           <input type="file" id="docsFileInput" multiple hidden>
           <input type="file" id="replaceFileInput" hidden>
+          <input type="file" id="addPageInput" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" multiple hidden>
         </label>
-        <div class="dropzone-note">上で選んだ種類として保存します。PDF・Excel・写真など、1ファイル20MBまで。</div>
+        <div class="dropzone-note">上で選んだ種類として保存します。PDF・Excel・写真など、1ファイル20MBまで。<br>
+          既にある図面にページを足すときは、下の図面の「＋ページ」を押すか、その図面の行にファイルをドラッグしてください。</div>
       </div>
     </div>
     <div id="docsUploadStatus" class="save-status"></div>
@@ -452,11 +454,11 @@
 <script src="js/common.js?v=20261110c"></script>
 <script src="js/pdf-store.js?v=20261014a"></script>
 <script src="js/case-store.js?v=20261214a"></script>
-<script src="js/order-store.js?v=20261214a"></script>
+<script src="js/order-store.js?v=20261215a"></script>
 <script src="js/doc-store.js?v=20261213c"></script>
-<script src="js/pdf-split.js?v=20261213a"></script>
+<script src="js/pdf-split.js?v=20261215a"></script>
 <script src="js/pdf-annotate.js?v=20261101a"></script>
-<script src="js/drawing-parts.js?v=20261213a"></script>
+<script src="js/drawing-parts.js?v=20261215a"></script>
 <script>
   const params = new URLSearchParams(location.search);
   const groupKey = params.get("customer") || CASE_CUSTOMER_GROUPS[0].key;
@@ -518,6 +520,13 @@
          <a href="${escapeHtml(listHref)}">${escapeHtml(groupLabel(groupKey))}</a> ＞ ${escapeHtml(shownCode())}`;
   }
 
+  // 流用して登録(2026-12-15)：この案件の書類・図番の表・注文書をコピーして新しい案件を作る(進行中の案件の画面で)
+  function reuseLink() {
+    const q = ORDER ? `reuse=${encodeURIComponent(ORDER.id)}`
+      : `reuseGroup=${encodeURIComponent(groupKey)}&reuseCode=${encodeURIComponent(code)}`;
+    return `<a class="btn btn-ghost btn-sm reuse-link" href="orders.html?view=pending&${q}" title="R/P品・類似品のとき、この案件の図面・注文書などをコピーして新しい案件を登録します">📋 流用して新規登録</a>`;
+  }
+
   function renderInfo() {
     renderBreadcrumb();
     const area = document.getElementById("infoArea");
@@ -525,6 +534,7 @@
       area.innerHTML = `
         <div class="section-head">
           <h2 class="section-title">📋 納期・ステータス</h2>
+          ${reuseLink()}
         </div>
         <div class="info-empty">
           登録されていません（過去の案件は登録しなくても構いません）。
@@ -535,7 +545,7 @@
       area.innerHTML = `
         <div class="section-head">
           <h2 class="section-title">📋 納期・ステータス</h2>
-          <button type="button" class="btn btn-ghost btn-sm" id="orderOpenBtn">編集</button>
+          <span>${reuseLink()} <button type="button" class="btn btn-ghost btn-sm" id="orderOpenBtn">編集</button></span>
         </div>
         <div class="info-grid">
           <div><span>ステータス</span>
@@ -1379,7 +1389,7 @@
           <div class="doc-group-title">${t} <span>${groups[t].length}</span></div>
           ${t === "図面" ? partsEditor.aiBarHtml() : ""}
           ${groups[t].map((f) => `
-            <div class="doc-item">
+            <div class="doc-item" ${t === "図面" && fileViewKind(f.mimeType, f.fileName) === "pdf" ? `data-drop-page="${f.id}"` : ""}>
               <div class="doc-icon">${fileIcon(f.mimeType, f.fileName)}</div>
               <div class="doc-info">
                 <button type="button" class="doc-name" data-file="${f.id}">${escapeHtml(f.fileName)}</button>
@@ -1389,6 +1399,8 @@
                 <button type="button" class="btn btn-secondary btn-sm" data-file="${f.id}">表示</button>
                 ${fileViewKind(f.mimeType, f.fileName) === "pdf"
                   ? `<button type="button" class="btn btn-secondary btn-sm" data-file-annotate="${f.id}" title="白塗り・文字・矢印などを書き込みます">✏️ 書き込む</button>` : ""}
+                ${t === "図面" && fileViewKind(f.mimeType, f.fileName) === "pdf"
+                  ? `<button type="button" class="btn btn-ghost btn-sm" data-file-addpage="${f.id}" title="この図面に、別のPDFや画像のページを足します（何ページ目に入れるか選べます）">＋ページ</button>` : ""}
                 <button type="button" class="btn btn-ghost btn-sm" data-file-rename="${f.id}" title="この書類の名前を変えます（中身はそのまま）">名前</button>
                 <button type="button" class="btn btn-ghost btn-sm" data-file-replace="${f.id}" title="書き込みをしたPDFなどで、この書類を置き換えます">差し替え</button>
                 <button type="button" class="btn btn-ghost btn-sm btn-danger" data-file-del="${f.id}">削除</button>
@@ -2227,6 +2239,11 @@
     }
     const ann = ev.target.closest("[data-file-annotate]");
     if (ann) return annotateFile(ann.dataset.fileAnnotate);
+    const addp = ev.target.closest("[data-file-addpage]");
+    if (addp) {
+      addingPageId = addp.dataset.fileAddpage;
+      return document.getElementById("addPageInput").click();
+    }
     const imported = ev.target.closest("[data-imported]");
     if (imported) {
       const r = ROWS.find((x) => x.docId === imported.dataset.imported);
@@ -2265,6 +2282,53 @@
       busy = false;
     }
   }
+
+  // ＋ページ：既にある図面に、別のPDFや画像のページを足す(何ページ目に入れるか選ぶ)。2026-12-15 社長のリクエスト
+  // 書類の中身だけを書き換えるので、表の行との紐づけは切れない
+  let addingPageId = null;
+  async function addPagesToDrawing(id, files) {
+    const f = FILES.find((x) => x.id === id);
+    if (!f || !files.length || busy) return;
+    const status = document.getElementById("docsUploadStatus");
+    busy = true;
+    try {
+      status.textContent = `「${f.fileName}」を読み込んでいます…`;
+      const merged = await insertPagesIntoDrawing(await loadOrderFileBlob(id, f.mimeType), f.fileName, files);
+      status.textContent = "";
+      if (!merged) return;
+      const saved = await overwriteOrderFile(f, merged, (done, total) => {
+        status.textContent = `「${f.fileName}」を保存中… ${Math.round((done / total) * 100)}%`;
+      });
+      Object.assign(f, saved);
+      status.textContent = `✅「${f.fileName}」にページを足しました。`;
+      renderDocs();
+    } catch (err) {
+      console.error("ページを足せませんでした", err);
+      status.textContent = `ページを足せませんでした。${err.message || ""}`;
+    } finally {
+      busy = false;
+    }
+  }
+  document.getElementById("addPageInput").addEventListener("change", (ev) => {
+    const files = Array.from(ev.target.files || []);
+    ev.target.value = "";
+    if (addingPageId) addPagesToDrawing(addingPageId, files);
+  });
+  // 図面の行にファイルをドラッグしても足せる
+  const docsListEl = document.getElementById("docsList");
+  ["dragenter", "dragover"].forEach((type) => docsListEl.addEventListener(type, (ev) => {
+    const row = ev.target.closest("[data-drop-page]");
+    if (!row) return;
+    ev.preventDefault();
+    row.classList.add("dragging");
+  }));
+  ["dragleave", "drop"].forEach((type) => docsListEl.addEventListener(type, (ev) => {
+    const row = ev.target.closest("[data-drop-page]");
+    if (!row) return;
+    ev.preventDefault();
+    row.classList.remove("dragging");
+    if (type === "drop") addPagesToDrawing(row.dataset.dropPage, Array.from(ev.dataTransfer.files || []));
+  }));
 
   // 差し替え：Edgeで開いて書き込み・保存したPDFなどを選ぶと、元の書類と入れ替える
   let replacingId = null;

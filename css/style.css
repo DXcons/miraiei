@@ -2124,6 +2124,19 @@ body:not(.make-mode) .make-only {
   font-size: 15px;
 }
 
+.split-join select {
+  width: auto;
+  font-size: 14px;
+  padding: 2px 4px;
+}
+
+.split-group {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent);
+  text-align: center;
+}
+
 .split-join {
   display: flex;
   align-items: center;
@@ -2134,20 +2147,10 @@ body:not(.make-mode) .make-only {
   cursor: pointer;
 }
 
-/* 前のページとまとめたページ：枠をオレンジにして、左に前のページとつながる線 */
+/* まとめた図面のページ：枠をオレンジに(離れたページもあるので、つなぐ線は出さない) */
 .split-page.is-joined {
   border-color: var(--accent);
   background: #fff7f0;
-  position: relative;
-}
-
-.split-page.is-joined::before {
-  content: "";
-  position: absolute;
-  left: -15px;
-  top: 50%;
-  width: 16px;
-  border-top: 3px solid var(--accent);
 }
 
 .split-page select {
@@ -4197,3 +4200,26 @@ body:not(.make-mode) .make-only {
 .quote-mail-table th { text-align: left; font-weight: 400; color: var(--text-light); padding: 2px 12px 2px 0; white-space: nowrap; vertical-align: top; }
 .quote-mail-table td { padding: 2px 0; }
 .lost-table td.lost-reason { max-width: 18em; white-space: normal; color: var(--text-light); }
+
+/* 図面の行にファイルをドラッグしたとき(ページを足す) */
+.doc-item[data-drop-page].dragging {
+  outline: 3px dashed var(--accent);
+  background: #fff7f0;
+}
+
+.insert-pos {
+  font: inherit;
+  font-size: 16px;
+  padding: 6px 8px;
+  min-width: 220px;
+}
+
+/* 流用して登録(2026-12-15) */
+.reuse-link { color: var(--accent); font-weight: 700; }
+.reuse-block { border: 2px solid var(--accent); border-radius: 10px; padding: 10px 12px; background: #fff7f0; }
+.reuse-from { font-weight: 400; font-size: 14px; color: var(--text-muted, #666); }
+.reuse-list { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
+.reuse-head { font-weight: 700; margin-top: 4px; }
+.reuse-files { display: flex; flex-direction: column; gap: 2px; padding-left: 22px; max-height: 220px; overflow-y: auto; }
+.reuse-files .check-label { font-weight: 400; font-size: 14px; }
+.reuse-type { display: inline-block; min-width: 6.5em; font-size: 12px; color: #fff; background: #8a7f74; border-radius: 4px; padding: 0 6px; margin-right: 4px; text-align: center; }
