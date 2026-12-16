@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>案件 | 未来栄 図面管理システム</title>
-<link rel="stylesheet" href="css/style.css?v=20261215b">
+<link rel="stylesheet" href="css/style.css?v=20261216a">
 </head>
 <body>
 
@@ -454,8 +454,8 @@
 <script src="js/common.js?v=20261110c"></script>
 <script src="js/pdf-store.js?v=20261014a"></script>
 <script src="js/case-store.js?v=20261214a"></script>
-<script src="js/order-store.js?v=20261215a"></script>
-<script src="js/doc-store.js?v=20261213c"></script>
+<script src="js/order-store.js?v=20261216a"></script>
+<script src="js/doc-store.js?v=20261216a"></script>
 <script src="js/pdf-split.js?v=20261215a"></script>
 <script src="js/pdf-annotate.js?v=20261101a"></script>
 <script src="js/drawing-parts.js?v=20261215a"></script>
@@ -791,7 +791,7 @@
     order: [
       ["name", "図面№/部品名称", "text", "w-name"], ["spec", "表示型式", "text", "w-spec"], ["material", "材質", "text", "w-s", "poMaterialList"],
       ["qty", "数量", "number", "w-n"], ["unit", "単位", "text", "w-unit", "poUnitList"],
-      ["maker", "ﾒｰｶｰ", "text", "w-s"], ["arranger", "手配先", "text", "w-s"],
+      // 注文書(下請け)も「メーカー」「手配先」の列は無し(2026-12-16 社長のリクエスト)
       ["unitPrice", "単価", "number", "w-p"], ["due", "納期", "date", "w-date"],
     ],
     material: [
@@ -900,7 +900,7 @@
     const rowOptions = (selected) => `<option value="">なし</option>` + ROWS.map((r) =>
       `<option value="${escapeHtml(r.id)}" ${r.id === selected ? "selected" : ""}>${escapeHtml(r.drawingNo)}</option>`).join("");
     document.getElementById("poLines").innerHTML = `
-      <thead><tr><th>№</th>${cols.map((c) => `<th>${c[1]}</th>`).join("")}<th>金額</th><th title="この明細の金額を、どの部品の外注単価に入れるか">結びつける部品</th><th></th></tr></thead>
+      <thead><tr><th>№</th>${cols.map((c) => `<th>${c[1]}</th>`).join("")}<th>金額</th><th></th><th title="この明細の金額を、どの部品の外注単価に入れるか">結びつける部品</th></tr></thead>
       <tbody>
         ${poEditing.lines.length ? poEditing.lines.map((l, i) => `
           <tr>
@@ -923,8 +923,8 @@
               return `<td><input class="${w}" type="${type}" data-li="${i}" data-lk="${key}" value="${escapeHtml(v)}"${list ? ` list="${list}" autocomplete="off"` : ""}></td>`;
             }).join("")}
             <td class="num">${formatYen((Number(l.qty) || 0) * (Number(l.unitPrice) || 0))}</td>
-            <td><select data-li="${i}" data-lk="itemId">${rowOptions(l.itemId)}</select></td>
             <td class="po-line-btns"><button type="button" class="btn btn-ghost btn-sm" data-lcopy="${i}" title="この行をコピーして、すぐ下に追加します（結びつける部品は「なし」になります）">コピー</button><button type="button" class="btn btn-ghost btn-sm" data-ldel="${i}">削除</button></td>
+            <td><select data-li="${i}" data-lk="itemId">${rowOptions(l.itemId)}</select></td>
           </tr>`).join("")
         : `<tr><td colspan="${cols.length + 4}" class="doc-empty">下の「＋ 部品を選んで追加…」から、注文する部品を選んでください。</td></tr>`}
       </tbody>`;

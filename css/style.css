@@ -4231,3 +4231,9 @@ body:not(.make-mode) .make-only {
 .admin-link { margin-top: 24px; font-size: 13px; text-align: right; opacity: .75; }
 .case-table .case-ship { font-weight: 700; white-space: nowrap; }
 .case-table .cad-check { font-size: 13px; white-space: nowrap; }
+
+/* 進行中の一覧(2026-12-16 社長の指摘「外注次加工の納期欄がほぼ見えない」)：
+   流用のボタンを足して詰まったので、画面の幅を広げ、外注次加工の列は日付が欠けない幅を確保する */
+.page.page-wide.orders-page { max-width: 1680px; }
+.order-table td.next-check-cell { min-width: 230px; }
+.order-table .icon-btn { min-width: 42px; }

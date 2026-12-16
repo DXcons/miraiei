@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>進行中の案件を管理する | 未来栄 図面管理システム</title>
-<link rel="stylesheet" href="css/style.css?v=20261215b">
+<link rel="stylesheet" href="css/style.css?v=20261216a">
 </head>
 <body>
 
@@ -24,7 +24,7 @@
   </nav>
 </header>
 
-<main class="page page-wide">
+<main class="page page-wide orders-page">
   <div class="breadcrumb" id="breadcrumb"><a href="home.html">ホーム</a> ＞ 進行中の案件を管理する</div>
   <div class="page-toolbar">
     <button type="button" class="btn btn-secondary btn-sm" id="addQuoteBtnTop" title="Outlookのメールから、依頼主と図面を読み取って登録します">✉ 見積もり依頼を登録する</button>
@@ -440,8 +440,8 @@
 <script src="js/pdf-store.js?v=20261014a"></script>
 <script src="js/case-store.js?v=20261214a"></script>
 <script src="js/drawing-parts.js?v=20261215a"></script>
-<script src="js/order-store.js?v=20261215a"></script>
-<script src="js/doc-store.js?v=20261213c"></script>
+<script src="js/order-store.js?v=20261216a"></script>
+<script src="js/doc-store.js?v=20261216a"></script>
 <script src="js/pdf-split.js?v=20261215a"></script>
 <script src="js/pdf-annotate.js?v=20261101a"></script>
 <script>
@@ -1194,6 +1194,39 @@
     }
   }
 
+  // 出荷済み → 出荷待ちに戻す(2026-12-16 社長の指摘「戻せない」)。
+  // 案件のステータスだけ戻すと、納品書で部品ごとに付けた出荷日が残り、出荷済みの月の一覧に出続けて「戻っていない」ように見えた。
+  // 部品ごとの出荷日も消して、まるごと出荷前に戻す(請求書をつくった部品があれば、そのことを確認してから)
+  async function unshipOrder(id) {
+    if (busy) return;
+    const order = orders.find((o) => o.id === id);
+    if (!order) return;
+    const rows = profitRows ? orderItemRows(order, profitRows) : [];
+    const shippedRows = rows.filter((r) => r.shippedDate);
+    const invoiced = rows.filter((r) => r.invoicedDate).length || order.status === "請求済み" || order.status === "入金済み";
+    const name = `「${customerDisplayName(order.customer)}／${order.productName || order.caseCode || ""}」`;
+    if (!confirm(`${name}を「出荷待ち」に戻しますか？\n出荷日（部品ごとの出荷日も）を消して、出荷前の状態にします。` +
+      (invoiced ? "\n\n※この案件は請求書をつくってあります。請求の記録はそのまま残ります。" : ""))) return;
+    for (const r of shippedRows) {
+      try {
+        await updateCaseItem(r.id, { shippedDate: "" });
+        r.shippedDate = "";
+      } catch (err) {
+        console.error("部品の出荷日を消せませんでした", err);
+      }
+    }
+    if (order.status === "製作中" || isShipPending(order.status)) {
+      // ステータスは出荷前のまま(部品の出荷日だけ付いていた)なら、出荷日を消して一覧を描き直す
+      if (order.shippedDate) await updateOrder(id, { shippedDate: "" }).catch(() => {});
+      order.shippedDate = "";
+      refreshShipFilters();
+      renderOrders();
+      toast("「出荷待ち」に戻しました");
+      return;
+    }
+    await changeStatus(id, "製作中", "「出荷待ち」に戻しました", { shippedDate: "" });
+  }
+
   let statusMenuFor = null;
 
   function openStatusMenu(button) {
@@ -1278,7 +1311,7 @@
     }
     const unshipBtn = ev.target.closest("[data-unship]");
     if (unshipBtn) {
-      changeStatus(unshipBtn.dataset.unship, "製作中", "「出荷待ち」に戻しました", { shippedDate: "" });
+      unshipOrder(unshipBtn.dataset.unship);
       return;
     }
     const nextBtn = ev.target.closest("[data-next]");

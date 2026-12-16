@@ -449,8 +449,10 @@ function purchaseOrderHtml(po, sealImage) {
   if (material) {
     c(`B${H}:E${H}`, "名称", th); c(`F${H}:K${H}`, "SIZE", th); c(`L${H}:N${H}`, "材質", th); c(`O${H}:P${H}`, "数量", th);
   } else {
-    c(`B${H}:F${H}`, "図面№/部品名称", th); c(`G${H}:J${H}`, "表示型式", th); c(`K${H}`, "材質", th);
-    c(`L${H}:M${H}`, "数量", th); c(`N${H}`, "ﾒｰｶｰ", th); c(`O${H}:P${H}`, "手配先", th);
+    // 注文書(下請け)も「メーカー」「手配先」を無くし、名称・表示型式に回す(2026-12-16 社長のリクエスト)：
+    // 図面№/部品名称 B:G、表示型式 H:L、材質 M:N、数量 O、単位 P(数量の見出しは O:P)
+    c(`B${H}:G${H}`, "図面№/部品名称", th); c(`H${H}:L${H}`, "表示型式", th); c(`M${H}:N${H}`, "材質", th);
+    c(`O${H}:P${H}`, "数量", th);
   }
   c(`Q${H}`, "単価", th); c(`R${H}`, "金額", th); c(`S${H}`, "納期", th);
 
@@ -470,13 +472,11 @@ function purchaseOrderHtml(po, sealImage) {
       c(`O${r}`, l && !isNote ? v("qty") : "", { ...b, fs: D, al: "r" });
       c(`P${r}`, l && !isNote ? escapeHtml(l.unit || "個") : "", { ...b, al: "c" });
     } else {
-      c(`B${r}:F${r}`, v("name"), { ...b, fs: D });
-      c(`G${r}:J${r}`, v("spec"), { ...b, fs: D });
-      c(`K${r}`, v("material"), { ...b, fs: D, al: "c" });
-      c(`L${r}`, l && !isNote ? v("qty") : "", { ...b, fs: D, al: "r" });
-      c(`M${r}`, l && !isNote ? escapeHtml(l.unit || "個") : "", { ...b, al: "c" });
-      c(`N${r}`, v("maker"), { ...b, al: "c" });
-      c(`O${r}:P${r}`, v("arranger"), { ...b, al: "c" });
+      c(`B${r}:G${r}`, v("name"), { ...b, fs: D });
+      c(`H${r}:L${r}`, v("spec"), { ...b, fs: D });
+      c(`M${r}:N${r}`, v("material"), { ...b, fs: D, al: "c" });
+      c(`O${r}`, l && !isNote ? v("qty") : "", { ...b, fs: D, al: "r" });
+      c(`P${r}`, l && !isNote ? escapeHtml(l.unit || "個") : "", { ...b, al: "c" });
     }
     c(`Q${r}`, l && !isNote ? xlNum(l.unitPrice) : "", { ...b, al: "r" });
     // 単価が空なら金額も空(0と出さない)

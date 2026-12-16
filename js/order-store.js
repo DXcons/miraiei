@@ -116,8 +116,8 @@ function hasOutsourceNext(order) {
    どこで作るかで3つに分け、表では色で見分ける。 */
 const ORDER_MAKE_TYPES = [
   { value: "工場", label: "工場のみ", note: "自社工場での製作のみ（次工程の外注を含む）", cls: "mk-factory" },
-  { value: "工場＋外注", label: "工場＋外注", note: "自社工場と外注先からの仕入れがある", cls: "mk-mixed" },
-  { value: "外注", label: "外注のみ", note: "外注先からの仕入れのみ", cls: "mk-out" },
+  { value: "工場＋外注", label: "工場＋仕入", note: "自社工場と外注先からの仕入れがある", cls: "mk-mixed" },
+  { value: "外注", label: "仕入のみ", note: "外注先からの仕入れのみ", cls: "mk-out" },
 ];
 
 function orderMakeType(value) {
