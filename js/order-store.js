@@ -237,10 +237,11 @@ const ORDER_FILE_COLLECTION = "orderFiles";
 
 // アップロードするときに選ぶ書類の種類
 // 「外注先からの検査書」は「その他」にまとめた(2026-10-28 ユーザー要望)
-const ORDER_UPLOAD_TYPES = ["客先からの注文書", "注文メール", "見積依頼メール", "図面", "外注先からの見積もり", "その他"];
+// 2026-12-16：見積もりは「見積回答」(当社が送ったメール・見積書)を登録する形に。「見積依頼メール」は前に保存した書類の表示用に残す
+const ORDER_UPLOAD_TYPES = ["客先からの注文書", "注文メール", "見積回答メール", "当社の見積書", "図面", "外注先からの見積もり", "その他"];
 // 表示するときの種類(表示順)。以前の種類で保存した書類もまとめて出せるよう、昔の種類も残している。
 const ORDER_DOC_TYPES = [
-  ...ORDER_UPLOAD_TYPES.filter((t) => t !== "その他"),
+  ...ORDER_UPLOAD_TYPES.filter((t) => t !== "その他"), "見積依頼メール",
   "外注先への注文書", "納品書", "請求書", "写真", "その他",
 ];
 // 以前の呼び方 → いまの呼び方
@@ -785,9 +786,9 @@ function cleanSubject(s) {
 function customerByDomain(email, orders) {
   const d = String(email || "").split("@")[1];
   if (!d || /gmail|yahoo|outlook|hotmail|icloud|docomo|ezweb|softbank/i.test(d)) return "";
-  const hit = (orders || []).find((o) => [o.requesterEmail, o.introducerEmail].some((e) => String(e || "").toLowerCase().endsWith("@" + d.toLowerCase())));
+  const hit = (orders || []).find((o) => [o.requesterEmail, o.introducerEmail, o.quoteMailToEmail].some((e) => String(e || "").toLowerCase().endsWith("@" + d.toLowerCase())));
   if (!hit) return "";
-  return String(hit.requesterEmail || "").toLowerCase().endsWith("@" + d.toLowerCase()) ? hit.customer : hit.introducer || "";
+  return [hit.requesterEmail, hit.quoteMailToEmail].some((e) => String(e || "").toLowerCase().endsWith("@" + d.toLowerCase())) ? hit.customer : hit.introducer || "";
 }
 
 /* メール(parseMailFile の結果)から、見積もり依頼の内容を読み取る。
@@ -833,4 +834,58 @@ function personOnly(name, company) {
   let n = String(name || "");
   if (company) n = n.replace(company, "");
   return n.replace(COMPANY_RE, "").replace(/[()（）\[\]【】/／|｜]/g, " ").replace(/\s+/g, " ").trim();
+}
+
+
+/* ---------- 見積回答(2026-12-16 社長のリクエスト) ----------
+   見積もりは、当社が客先に送った「見積回答」のメール(Outlookの送信済みアイテム)から登録する。
+   宛先と本文の宛名から客先を、送った日から見積回答日を読み取り、本文はあとで検索できるように取っておく。
+   添付は「当社の見積書」(名前に「見積」があるもの・Excel)、「図面」、「その他」に分ける。 */
+function mailPlainText(mail) {
+  return mail.text || String(mail.html || "").replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div|tr)>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ");
+}
+
+function readQuoteAnswerMail(mail, orders) {
+  const text = mailPlainText(mail);
+  const sender = splitPerson(mail.from);
+  const sent = OWN_COMPANY_RE.test(mail.from) || !mail.from;
+  const top = (splitForwarded(text) || { top: text }).top; // 当社が書いた部分(下に引用された客先のメールは別に見る)
+  const quoted = text.slice(top.length);
+  const toList = String(mail.to || "").split(/[、,;]/).map((t) => splitPerson(t)).filter((p) => p.email || p.name);
+  const to = toList.find((p) => !OWN_COMPANY_RE.test(p.email + p.name)) || toList[0] || { name: "", email: "" };
+  // 宛名の行(「○○株式会社 ○○様」「○○㈱ 御中」)の会社名
+  const addressee = (() => {
+    const lines = String(top).split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(0, 8);
+    // 「株式会社○○ ○○様」の1行のほか、会社名の行の下に「○○ 様」の行が続く書き方も
+    const companyIn = (line) => {
+      if (!line || OWN_COMPANY_RE.test(line)) return "";
+      const m = line.match(COMPANY_RE);
+      return m ? m[0].replace(/\s*(様|御中|殿).*$/, "").replace(/\s+/g, " ").trim() : "";
+    };
+    for (let i = 0; i < lines.length; i++) {
+      if (!/様|御中|殿/.test(lines[i])) continue;
+      const hit = companyIn(lines[i]) || companyIn(lines[i - 1]);
+      if (hit) return hit;
+    }
+    return "";
+  })();
+  const company = sent
+    ? addressee || customerByDomain(to.email, orders) || companyFromName(to.name) || findCompany(quoted)
+    : findCompany(top) || customerByDomain(sender.email, orders) || companyFromName(sender.name);
+  const inline = (a) => /^image\d+\.(png|jpe?g|gif)$/i.test(a.name);
+  const isEstimate = (a) => /見積|御見積|quotation|estimate/i.test(a.name) || /\.(xlsx?|xlsm)$/i.test(a.name);
+  const isDrawing = (a) => /\.(pdf|png|jpe?g|tiff?|gif|bmp|webp|dxf|dwg)$/i.test(a.name);
+  const atts = (mail.attachments || []).filter((a) => !inline(a));
+  return {
+    sent,
+    subject: cleanSubject(mail.subject),
+    company,
+    person: personOnly(sent ? to.name : sender.name, company),
+    email: sent ? to.email : sender.email,
+    to: mail.to || "",
+    text: String(text).slice(0, 20000),
+    estimates: atts.filter(isEstimate),
+    drawings: atts.filter((a) => !isEstimate(a) && isDrawing(a)),
+    others: atts.filter((a) => !isEstimate(a) && !isDrawing(a)),
+  };
 }
