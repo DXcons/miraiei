@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>進行中の案件を管理する | 未来栄 図面管理システム</title>
-<link rel="stylesheet" href="css/style.css?v=20261216a">
+<link rel="stylesheet" href="css/style.css?v=20261218a">
 </head>
 <body>
 
@@ -49,16 +49,16 @@
         <label for="shipCad">CADデータ</label>
         <select id="shipCad"><option value="">すべて</option><option value="yes">あり</option><option value="no">なし</option></select>
       </div>
-      <div class="field" style="margin-bottom:0;">
-        <label for="listSearch">キーワード <small class="field-note">（品名・品番・向け先・物件名・受注№・見積回答メールの本文の図番など）</small></label>
-        <input type="search" id="listSearch" placeholder="例：ローラー / 10202 / MDA2612001" autocomplete="off">
+      <div class="field kw-field" style="margin-bottom:0;">
+        <label for="listSearch">キーワード</label>
+        <input type="search" id="listSearch" placeholder="品名・品番・向け先・物件名・受注№・メール本文の図番など" title="品名・品番・向け先・物件名・受注№・見積回答メールの本文(図番など)から探します" autocomplete="off">
       </div>
     </div>
     <!-- 過去に見送った案件：客先の名前と、見送った年月でさがす(2026-12-04) -->
     <div class="form-grid ship-filter" id="lostFilterBlock" style="display:none">
-      <div class="field" style="margin-bottom:0;">
-        <label for="lostSearch">キーワード（客先・品名・向け先・物件名・見積回答メールの本文の図番など）</label>
-        <input type="search" id="lostSearch" placeholder="名前・図番の一部" autocomplete="off">
+      <div class="field kw-field" style="margin-bottom:0;">
+        <label for="lostSearch">キーワード</label>
+        <input type="search" id="lostSearch" placeholder="客先・品名・向け先・物件名・メール本文の図番など" title="客先・品名・向け先・物件名・見積回答メールの本文(図番など)から探します" autocomplete="off">
       </div>
       <div class="field" style="margin-bottom:0;">
         <label for="lostMonth">見送った年月</label>
@@ -194,6 +194,7 @@
           <option value="">— 選択 —</option>
           <option value="未手配">未手配</option>
           <option value="手配済み">手配済み</option>
+          <option value="加工済み">加工済み</option>
         </select>
       </div>
 
@@ -781,11 +782,13 @@
 
   const dueKey = (o) => o.dueDate || "9999-99-99"; // 納期未定は最後
 
-  // 出荷待ち：納期が近い順。出荷済み：最近の納期が上。
+  // 出荷待ち：「加工済み」(梱包にかかれる案件)を一番上に、その中もそれ以外も納期が近い順(2026-12-18 社長のリクエスト)。
+  // 出荷済み：最近の納期が上。
+  const isProcessed = (o) => o.stateText === "加工済み";
   function sortOrders(list) {
     if (NAV.view === "lost") return list.slice().sort((a, b) => lostDateOf(b).localeCompare(lostDateOf(a)));
     return list.slice().sort((a, b) => NAV.view === "pending"
-      ? dueKey(a).localeCompare(dueKey(b))
+      ? (isProcessed(b) - isProcessed(a)) || dueKey(a).localeCompare(dueKey(b))
       : dueKey(b).localeCompare(dueKey(a)));
   }
 
@@ -794,15 +797,16 @@
     return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
   }
 
-  /* ---------- 現在の状態(未手配／手配済みの2択) ----------
+  /* ---------- 現在の状態(未手配／手配済み／加工済み) ----------
+     2026-12-18 「加工済み」を追加(社長のリクエスト)：加工が終わって梱包にかかれる案件。一覧の一番上に、色を変えて出す。
      以前の選択肢(外注先の返答待ちなど)で保存した案件は、その値も選択肢に残して消さない。 */
-  const STATE_CHOICES = ["未手配", "手配済み"];
+  const STATE_CHOICES = ["未手配", "手配済み", "加工済み"];
 
   function stateCellHtml(o) {
     const text = o.stateText || "";
     const choices = text && !STATE_CHOICES.includes(text) ? [...STATE_CHOICES, text] : STATE_CHOICES;
     return `
-      <select class="state-select ${text === "手配済み" ? "is-done" : ""}" data-state="${o.id}">
+      <select class="state-select ${text === "手配済み" ? "is-done" : text === "加工済み" ? "is-processed" : ""}" data-state="${o.id}">
         ${text ? "" : `<option value="" selected>— 選択 —</option>`}
         ${choices.map((s) => `<option value="${escapeHtml(s)}" ${s === text ? "selected" : ""}>${escapeHtml(s)}</option>`).join("")}
       </select>`;
@@ -975,7 +979,7 @@
   function statePillHtml(o) {
     const t = o.stateText || "";
     if (!t) return "";
-    const cls = t === "未手配" ? "state-todo" : t === "手配済み" ? "state-done" : "state-other";
+    const cls = t === "未手配" ? "state-todo" : t === "手配済み" ? "state-done" : t === "加工済み" ? "state-processed" : "state-other";
     return `<span class="state-pill ${cls}" title="現在の状態（No を押すと変えられます）">${escapeHtml(t)}</span>`;
   }
 
@@ -1011,7 +1015,7 @@
           : dateList(monthRows.map((r) => itemInvoiceDate(r, o))))
       : escapeHtml(formatOrderDate(o.invoiceDate));
     return `
-      <tr class="${orderStatusInfo(o.status).cls} ${make ? make.cls : ""}">
+      <tr class="${orderStatusInfo(o.status).cls} ${make ? make.cls : ""} ${pending && isProcessed(o) ? "is-processed" : ""}">
         <td class="row-no">
           <button type="button" class="no-toggle ${openDetails.has(o.id) ? "is-open" : ""}" data-detail="${o.id}" title="注文詳細を開く／閉じる">
             ${no}<span>${openDetails.has(o.id) ? "▾" : "▸"}</span>${hasDetail(o) ? `<i class="detail-dot" title="注文詳細の入力あり"></i>` : ""}

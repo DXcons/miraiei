@@ -4237,3 +4237,21 @@ body:not(.make-mode) .make-only {
 .page.page-wide.orders-page { max-width: 1680px; }
 .order-table td.next-check-cell { min-width: 230px; }
 .order-table .icon-btn { min-width: 42px; }
+
+/* 現在の状態「加工済み」(2026-12-18)：梱包にかかれる案件。出荷待ちの一覧の一番上に、青系の色で出す */
+.state-pill.state-processed { background: #e3efff; color: #1a4fa3; border: 1px solid #a9c8f5; font-weight: 700; }
+.state-select.is-processed { background: #e3efff; color: #1a4fa3; border-color: #a9c8f5; font-weight: 700; }
+.order-table tbody tr.is-processed > td { background: #eef5ff; }
+
+/* 一覧のキーワード欄(2026-12-18)：ほかの絞り込みの欄と同じ大きさに */
+.ship-filter input[type="search"] {
+  width: 100%;
+  font: inherit;
+  font-size: 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+  box-sizing: border-box;
+}
+.ship-filter .kw-field { grid-column: span 2; }
