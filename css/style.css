@@ -4255,3 +4255,16 @@ body:not(.make-mode) .make-only {
   box-sizing: border-box;
 }
 .ship-filter .kw-field { grid-column: span 2; }
+
+/* 現在の状態の印を選択欄に(2026-12-18)：見た目は印のまま、押すと選べる */
+select.state-pill-select {
+  appearance: auto;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 999px;
+  cursor: pointer;
+  max-width: 110px;
+}
+.state-pill.state-empty { background: #fff; color: var(--text-light); border: 1px dashed var(--border); }

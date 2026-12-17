@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>進行中の案件を管理する | 未来栄 図面管理システム</title>
-<link rel="stylesheet" href="css/style.css?v=20261218a">
+<link rel="stylesheet" href="css/style.css?v=20261218b">
 </head>
 <body>
 
@@ -976,11 +976,20 @@
   }
 
   // 現在の状態(未手配／手配済み)を一覧で見せる印(2026-11-27 ユーザー要望)
+  // 2026-12-18：出荷待ちでは、この印そのものを選択欄にして、押すとその場で選び直せるようにした
+  // (印を押しても何も起きず、「加工済み」をどこで選ぶか分からなかったため)
   function statePillHtml(o) {
     const t = o.stateText || "";
+    const cls = t === "未手配" ? "state-todo" : t === "手配済み" ? "state-done" : t === "加工済み" ? "state-processed" : t ? "state-other" : "state-empty";
+    if (NAV.view === "pending") {
+      const choices = t && !STATE_CHOICES.includes(t) ? [...STATE_CHOICES, t] : STATE_CHOICES;
+      return `<select class="state-pill state-pill-select ${cls}" data-state="${o.id}" title="現在の状態（押すと選び直せます）">
+        ${t ? "" : `<option value="" selected>状態 ▾</option>`}
+        ${choices.map((s) => `<option value="${escapeHtml(s)}" ${s === t ? "selected" : ""}>${escapeHtml(s)}</option>`).join("")}
+      </select>`;
+    }
     if (!t) return "";
-    const cls = t === "未手配" ? "state-todo" : t === "手配済み" ? "state-done" : t === "加工済み" ? "state-processed" : "state-other";
-    return `<span class="state-pill ${cls}" title="現在の状態（No を押すと変えられます）">${escapeHtml(t)}</span>`;
+    return `<span class="state-pill ${cls}" title="現在の状態">${escapeHtml(t)}</span>`;
   }
 
   function orderRowHtml(o, today, no) {
