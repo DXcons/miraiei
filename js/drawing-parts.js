@@ -25,6 +25,9 @@
    ========================================================= */
 
 const AI_REQUEST_COLLECTION = "aiRequests";
+// 図面の無い部品(2026-12-20 社長のリクエスト「図面が無い製品もあるので、部品登録できるように」)。
+// 書類の一覧の最後に、図面に結びつかない部品の欄を出す(editor.html(NO_DRAWING))
+const NO_DRAWING = "__nodrawing__";
 
 // この案件のAI読み取りの依頼(新しい順)
 async function fetchAiRequests(key) {
@@ -63,6 +66,8 @@ function createDrawingPartsEditor(ctx) {
   let aiRequests = [];        // この案件の依頼(新しい順)
 
   function linkedRows(fileId) {
+    // 図面の無い部品：アップロードした図面にも、取り込んだ図面にも結びついていない行
+    if (fileId === NO_DRAWING) return ctx.rows().filter((r) => !r.drawingFileId && !r.drawingId);
     return ctx.rows().filter((r) => r.drawingFileId === fileId);
   }
 
@@ -71,7 +76,8 @@ function createDrawingPartsEditor(ctx) {
     if (!drafts.has(fileId)) {
       const ai = aiDrafts.get(fileId);
       let list = [];
-      if (!linkedRows(fileId).length) {
+      // 図面の無い部品の欄は、「＋ 図面の無い部品を追加」を押したときだけ入力欄を出す
+      if (fileId !== NO_DRAWING && !linkedRows(fileId).length) {
         list = ai && (ai.parts || []).length
           ? ai.parts.map((p) => ({ drawingNo: p.drawingNo || "", productName: p.productName || "", qty: p.qty ?? 1,
               orderUnitPrice: p.orderUnitPrice ?? "", makeBy: "", ai: true, note: p.note || "", check: aiPartNeedsCheck(p) }))
@@ -269,6 +275,24 @@ function createDrawingPartsEditor(ctx) {
     }
     const rows = linkedRows(fileId);
     const ds = draftsOf(fileId);
+    if (fileId === NO_DRAWING) {
+      return `
+      <div class="doc-group dp-nodrawing-group">
+        <div class="doc-group-title">🔩 図面の無い部品 <span>${rows.length}</span></div>
+        <div class="dp-editor dp-nodrawing" data-dp-file="${NO_DRAWING}">
+          <div class="dp-head">図面が無い製品・部品も、ここで登録できます <small>注文書・納品書・請求書の品物になります。図番が無いときは、図番の欄に品名を入れてください（品名の欄は空でかまいません）</small></div>
+          ${rows.map((r) => `
+            <div class="dp-row">${inputs(`data-dp-row="${escapeHtml(r.id)}"`, r)}<span class="dp-ok" title="保存済み">✓</span></div>`).join("")}
+          ${ds.map((d, i) => `
+            <div class="dp-row dp-draft">
+              ${inputs(`data-dp-draft="${i}"`, d)}
+              <button type="button" class="btn btn-primary btn-sm" data-dp-save="${i}">登録</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-dp-cancel="${i}" title="この入力欄を消す">×</button>
+            </div>`).join("")}
+          <button type="button" class="btn btn-ghost btn-sm dp-more dp-more-nodrawing" data-dp-more title="図面の無い部品を追加します">＋ 図面の無い部品を追加</button>
+        </div>
+      </div>`;
+    }
     return `
       <div class="dp-editor" data-dp-file="${escapeHtml(fileId)}">
         <div class="dp-head">🔩 図番・品名・数量・単価・工場/外注 <small>注文書・納品書・請求書の品物になります（単価は受注単価・税抜。工場/外注は粗利の「うち工場分」に使います。あとからでも入れられます）</small></div>
@@ -331,6 +355,8 @@ function createDrawingPartsEditor(ctx) {
     const drawingNo = String(d.drawingNo || "").trim();
     if (!drawingNo) return toast("図番を入れてください。");
     const same = ctx.rows().find((r) => r.drawingNo === drawingNo);
+    // 図面の無い部品：同じ図番の行があれば、図面との結びつきを外さないよう、登録しない
+    if (fileId === NO_DRAWING && same) return toast(`図番「${drawingNo}」の部品はすでにあります。表の行を直してください。`);
     if (same && same.drawingFileId && same.drawingFileId !== fileId &&
         !confirm(`図番「${drawingNo}」の部品は、別の図面に結びついています。この図面に付け替えますか？`)) return;
     if (saving) return;
@@ -342,7 +368,7 @@ function createDrawingPartsEditor(ctx) {
         qty: d.qty === "" || d.qty === null ? 0 : Number(d.qty) || 0,
         orderUnitPrice: d.orderUnitPrice ?? "",
         makeBy: d.makeBy || "",
-        drawingFileId: fileId,
+        drawingFileId: fileId === NO_DRAWING ? "" : fileId,
       });
       const rows = ctx.rows();
       const at = rows.findIndex((r) => r.id === row.id);

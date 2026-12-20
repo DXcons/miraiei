@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>案件 | 未来栄 図面管理システム</title>
-<link rel="stylesheet" href="css/style.css?v=20261218b">
+<link rel="stylesheet" href="css/style.css?v=20261220a">
 </head>
 <body>
 
@@ -458,7 +458,7 @@
 <script src="js/doc-store.js?v=20261216a"></script>
 <script src="js/pdf-split.js?v=20261215a"></script>
 <script src="js/pdf-annotate.js?v=20261101a"></script>
-<script src="js/drawing-parts.js?v=20261215a"></script>
+<script src="js/drawing-parts.js?v=20261220a"></script>
 <script>
   const params = new URLSearchParams(location.search);
   const groupKey = params.get("customer") || CASE_CUSTOMER_GROUPS[0].key;
@@ -1415,6 +1415,8 @@
     if (!html.length) {
       html.push(`<div class="doc-empty">まだ書類はありません。上で種類を選んで、ファイルを追加してください。</div>`);
     }
+    // 図面の無い部品(2026-12-20)：図面が無い製品も部品として登録できる欄(書類が無い案件でも出す)
+    if (code) html.push(partsEditor.html(NO_DRAWING));
     document.getElementById("docsList").innerHTML = html.join("");
   }
 

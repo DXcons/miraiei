@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>進行中の案件を管理する | 未来栄 図面管理システム</title>
-<link rel="stylesheet" href="css/style.css?v=20261218b">
+<link rel="stylesheet" href="css/style.css?v=20261220a">
 </head>
 <body>
 
@@ -224,6 +224,14 @@
         <div id="newDocStatus" class="save-status"></div>
       </div>
 
+      <!-- 図面の無い部品(2026-12-20 社長のリクエスト)：図面が無い製品も、登録するときに部品として入れられる -->
+      <div class="field">
+        <label>図面の無い部品 <small class="field-note">（図面が無い製品・部品。注文書・納品書・請求書の品物になります）</small></label>
+        <div id="newPartList" class="new-part-list"></div>
+        <button type="button" class="btn btn-ghost btn-sm" id="newPartAdd">＋ 図面の無い部品を追加</button>
+        <div class="field-note">図番が無いときは、図番の欄に品名を入れてください（品名の欄は空でかまいません）。品番のある案件で登録できます。</div>
+      </div>
+
       <button type="button" class="btn btn-ghost btn-sm" id="orderExtraToggle" aria-expanded="false">＋ その他の項目</button>
 
       <div id="orderExtra" class="order-extra" hidden>
@@ -437,7 +445,7 @@
 <script src="js/common.js?v=20261110c"></script>
 <script src="js/pdf-store.js?v=20261014a"></script>
 <script src="js/case-store.js?v=20261214a"></script>
-<script src="js/drawing-parts.js?v=20261215a"></script>
+<script src="js/drawing-parts.js?v=20261220a"></script>
 <script src="js/order-store.js?v=20261216b"></script>
 <script src="js/doc-store.js?v=20261216a"></script>
 <script src="js/pdf-split.js?v=20261215a"></script>
@@ -1858,6 +1866,8 @@
     // 書類：編集のときは追加したい書類があれば
     newDocs = [];
     renderNewDocs();
+    newParts = [];
+    renderNewParts();
     document.getElementById("newDocStatus").textContent = "";
     document.getElementById("newDocNote").textContent = order
       ? "追加したい書類があれば選んでください（任意）。これまでの書類は、表の「📂 書類を確認する」で見られます。"
@@ -2202,6 +2212,71 @@
      保存先は案件キー(客先グループ＋品番)なので、案件のページの「書類」にも同じものが出る。 */
   let newDocs = []; // { file, docType }
 
+  // 図面の無い部品(2026-12-20)：{ drawingNo, productName, qty, orderUnitPrice, makeBy }。保存したあとに表の行にする
+  let newParts = [];
+  function renderNewParts() {
+    document.getElementById("newPartList").innerHTML = newParts.map((p, i) => `
+      <div class="dp-row new-part-row">
+        <input type="text" class="dp-no" data-np="${i}" data-k="drawingNo" value="${escapeHtml(p.drawingNo)}" placeholder="図番（無ければ品名）" autocomplete="off">
+        <input type="text" class="dp-name" data-np="${i}" data-k="productName" value="${escapeHtml(p.productName)}" placeholder="品名" autocomplete="off">
+        <input type="number" min="0" class="dp-qty" data-np="${i}" data-k="qty" value="${escapeHtml(p.qty)}" placeholder="数量" title="数量">
+        <input type="number" min="0" class="dp-price" data-np="${i}" data-k="orderUnitPrice" value="${escapeHtml(p.orderUnitPrice)}" placeholder="単価(円)" title="受注単価(円・税抜)">
+        <select class="dp-make" data-np="${i}" data-k="makeBy" title="工場で作るか、外注か">
+          <option value="" ${!p.makeBy ? "selected" : ""}>工場/外注</option>
+          <option value="工場" ${p.makeBy === "工場" ? "selected" : ""}>工場</option>
+          <option value="外注" ${p.makeBy === "外注" ? "selected" : ""}>外注</option>
+        </select>
+        <button type="button" class="btn btn-ghost btn-sm" data-np-del="${i}" title="この部品を消す">×</button>
+      </div>`).join("");
+  }
+  document.getElementById("newPartAdd").addEventListener("click", () => {
+    newParts.push({ drawingNo: "", productName: "", qty: 1, orderUnitPrice: "", makeBy: "" });
+    renderNewParts();
+    const inputs = document.querySelectorAll('#newPartList input[data-k="drawingNo"]');
+    if (inputs.length) inputs[inputs.length - 1].focus();
+  });
+  document.getElementById("newPartList").addEventListener("input", (ev) => {
+    const el = ev.target.closest("[data-np]");
+    if (el) newParts[Number(el.dataset.np)][el.dataset.k] = el.value;
+  });
+  document.getElementById("newPartList").addEventListener("change", (ev) => {
+    const el = ev.target.closest("select[data-np]");
+    if (el) newParts[Number(el.dataset.np)][el.dataset.k] = el.value;
+  });
+  document.getElementById("newPartList").addEventListener("click", (ev) => {
+    const del = ev.target.closest("[data-np-del]");
+    if (!del) return;
+    newParts.splice(Number(del.dataset.npDel), 1);
+    renderNewParts();
+  });
+
+  // 入れた図面の無い部品を、表の行にする。保存できなかったものの一覧を返す
+  async function saveNewParts(fields) {
+    const parts = newParts.filter((p) => String(p.drawingNo || "").trim() || String(p.productName || "").trim());
+    newParts = [];
+    renderNewParts();
+    if (!parts.length) return [];
+    const ref = caseRefOf(fields);
+    if (!ref) return ["図面の無い部品（品番が無いので表に入れられません）"];
+    const failed = [];
+    for (const p of parts) {
+      // 図番が無ければ品名を図番の欄に(注文書などに品名が1回だけ出るように)
+      const drawingNo = String(p.drawingNo || "").trim() || String(p.productName || "").trim();
+      const productName = String(p.drawingNo || "").trim() ? String(p.productName || "").trim() : "";
+      try {
+        const row = await saveDrawingPart({
+          customer: fields.customer, productCode: ref, drawingNo, productName,
+          qty: p.qty === "" ? 0 : Number(p.qty) || 0, orderUnitPrice: p.orderUnitPrice ?? "", makeBy: p.makeBy || "", drawingFileId: "",
+        });
+        if (profitRows && !profitRows.some((r) => r.id === row.id)) profitRows.push(row);
+      } catch (err) {
+        console.error("図面の無い部品を保存できませんでした", err);
+        failed.push(`部品「${drawingNo}」`);
+      }
+    }
+    return failed;
+  }
+
   function buildNewDocTypeChoices() {
     document.getElementById("newDocTypeGroup").innerHTML = ORDER_UPLOAD_TYPES.map(
       (t, i) => `<label class="chip"><input type="radio" name="newDocType" value="${t}" ${i === 0 ? "checked" : ""}><span>${t}</span></label>`
@@ -2391,6 +2466,12 @@
         const failed = await copyReuse(orderCaseKey(saved) || newOrderId, saved);
         message += failed.length ? `。ただしコピーできなかったものがあります：${failed.join("、")}` : "（前の案件の中身もコピーしました）";
       }
+      // 図面の無い部品(2026-12-20)
+      if (newParts.length) {
+        const saved = { ...(orders.find((o) => o.id === editingId) || {}), ...fields };
+        const failed = await saveNewParts(saved);
+        message += failed.length ? `。ただし保存できなかったものがあります：${failed.join("、")}` : "（図面の無い部品も登録しました）";
+      }
       // 書類は案件キー(客先グループ＋品番)に保存する。品番の無い昔の取引は取引そのものに
       if (newDocs.length) {
         const saved = { ...(orders.find((o) => o.id === editingId) || {}), ...fields };
@@ -2446,7 +2527,10 @@
     customer: () => (currentDocsOrder() || {}).customer || "",
     productCode: () => caseRefOf(currentDocsOrder()),
     rerender: () => renderDocsList(),
-    onSaved: () => { invCaseItems = null; }, // 請求書の画面は読み直す
+    onSaved: (row) => {
+      invCaseItems = null; // 請求書の画面は読み直す
+      if (profitRows && row && !profitRows.some((r) => r.id === row.id)) profitRows.push(row); // 流用・注文詳細の粗利にも
+    },
     drawingFiles: () => (currentDocsOrder() ? filesOfOrder(currentDocsOrder()).filter((f) => orderDocType(f) === "図面") : []),
     refFiles: () => (currentDocsOrder() ? filesOfOrder(currentDocsOrder())
       .filter((f) => ["客先からの注文書", "注文メール", "見積回答メール", "当社の見積書", "見積依頼メール"].includes(orderDocType(f))) : []),
@@ -2583,7 +2667,9 @@
         ${groups[t].length > 0
           ? groups[t].map(docItemHtml).join("")
           : `<div class="doc-empty">まだありません</div>`}
-      </div>`).join("");
+      </div>`).join("") +
+      // 図面の無い部品(2026-12-20)：品番のある案件で
+      (caseRefOf(currentDocsOrder()) ? partsEditor.html(NO_DRAWING) : "");
   }
 
   async function uploadDocs(fileList) {

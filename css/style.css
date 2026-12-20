@@ -4268,3 +4268,9 @@ select.state-pill-select {
   max-width: 110px;
 }
 .state-pill.state-empty { background: #fff; color: var(--text-light); border: 1px dashed var(--border); }
+
+/* 図面の無い部品(2026-12-20) */
+.dp-nodrawing-group { margin-top: 18px; }
+.dp-more-nodrawing { margin-top: 6px; }
+.new-part-list { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
+.new-part-row input, .new-part-row select { font: inherit; font-size: 14px; padding: 6px 8px; }
