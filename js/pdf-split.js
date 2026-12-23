@@ -302,3 +302,97 @@ async function insertPagesIntoDrawing(baseBlob, baseName, files) {
   const data = await base.save();
   return new File([data], baseName, { type: "application/pdf" });
 }
+
+/* ---------- 図面のページを消す(2026-12-23 社長のリクエスト：まちがって足したページを消したい) ---------- */
+function ensureRemovePageModal() {
+  if (document.getElementById("removePageModal")) return;
+  const el = document.createElement("div");
+  el.className = "modal-overlay";
+  el.id = "removePageModal";
+  el.innerHTML = `
+    <div class="modal-box modal-box-split">
+      <div class="modal-head">
+        <h3>図面のページを消す</h3>
+        <button type="button" class="modal-close" id="removePageClose" title="閉じる">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="removePageInfo" class="field-note" style="margin-bottom:10px;"></div>
+        <div id="removePageList" class="split-pages"></div>
+        <div id="removePageNote" class="field-note" style="margin-top:10px;"></div>
+      </div>
+      <div class="modal-foot">
+        <span></span>
+        <div class="form-actions">
+          <button type="button" class="btn btn-ghost" id="removePageCancel">キャンセル</button>
+          <button type="button" class="btn btn-danger" id="removePageOk" disabled>チェックしたページを消す</button>
+        </div>
+      </div>
+    </div>`;
+  document.body.appendChild(el);
+}
+
+/**
+ * 図面(baseBlob)から、画面でチェックしたページを消した新しいPDF(File)を返す。キャンセルなら null。
+ * 全部のページは消せない(図面ごと消すときは「削除」)。
+ */
+async function removePagesFromDrawing(baseBlob, baseName) {
+  await splitPartsReady();
+  const bytes = new Uint8Array(await baseBlob.arrayBuffer());
+  const pdf = await pdfjsLib.getDocument({ data: bytes.slice() }).promise;
+  const n = pdf.numPages;
+  ensureRemovePageModal();
+  const modal = document.getElementById("removePageModal");
+  const list = document.getElementById("removePageList");
+  const ok = document.getElementById("removePageOk");
+  document.getElementById("removePageInfo").innerHTML =
+    `「${escapeHtml(baseName)}」（${n}ページ）のうち、消すページにチェックを入れてください。`;
+  list.innerHTML = Array.from({ length: n }, (_, i) => `
+    <label class="split-page remove-page">
+      <div class="split-thumb"><canvas data-rm-page="${i}" width="1" height="1"></canvas></div>
+      <div class="split-label">${i + 1}ページ</div>
+      <span class="check-label"><input type="checkbox" data-rm="${i}"> 消す</span>
+    </label>`).join("");
+  const picked = () => Array.from(list.querySelectorAll("[data-rm]:checked")).map((c) => Number(c.dataset.rm));
+  const note = () => {
+    const p = picked();
+    list.querySelectorAll(".remove-page").forEach((el, i) => el.classList.toggle("is-removed", p.includes(i)));
+    const all = p.length >= n;
+    ok.disabled = !p.length || all;
+    document.getElementById("removePageNote").textContent = all
+      ? "全部のページは消せません（図面ごと消すときは、図面の行の「削除」を使ってください）。"
+      : p.length ? `${p.map((i) => i + 1).join("・")}ページ目を消して、${n - p.length}ページの図面にします。` : "";
+  };
+  list.onchange = note;
+  note();
+  modal.classList.add("open");
+  // 小さい画像(1ページずつ描く)
+  (async () => {
+    for (let i = 0; i < n; i++) {
+      const page = await pdf.getPage(i + 1);
+      const vp = page.getViewport({ scale: 1 });
+      const view = page.getViewport({ scale: 180 / Math.max(vp.width, vp.height) });
+      const canvas = list.querySelector(`canvas[data-rm-page="${i}"]`);
+      if (!canvas) return;
+      canvas.width = view.width;
+      canvas.height = view.height;
+      await page.render({ canvasContext: canvas.getContext("2d"), viewport: view }).promise;
+    }
+  })().catch((err) => console.warn("ページの小さい画像を描けませんでした", err));
+
+  const removeIdx = await new Promise((resolve) => {
+    const close = (v) => { modal.classList.remove("open"); resolve(v); };
+    document.getElementById("removePageCancel").onclick = () => close(null);
+    document.getElementById("removePageClose").onclick = () => close(null);
+    ok.onclick = () => {
+      const p = picked();
+      if (!p.length || p.length >= n) return;
+      if (!confirm(`${p.map((i) => i + 1).join("・")}ページ目を消しますか？（元には戻せません）`)) return;
+      close(p);
+    };
+  });
+  if (!removeIdx) return null;
+  const doc = await PDFLib.PDFDocument.load(bytes, { ignoreEncryption: true });
+  removeIdx.sort((a, b) => b - a).forEach((i) => doc.removePage(i));
+  const data = await doc.save();
+  return new File([data], baseName, { type: "application/pdf" });
+}

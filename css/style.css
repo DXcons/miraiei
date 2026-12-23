@@ -4289,3 +4289,9 @@ select.state-pill-select {
 .order-table .row-no .seen-badge { display: block; width: fit-content; }
 .seen-notice { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; padding: 12px 16px; border: 2px solid #e5484d; border-radius: 10px; background: #fff5f5; font-size: 14px; line-height: 1.6; }
 .seen-notice .btn { flex-shrink: 0; }
+
+/* 図面のページを消す(2026-12-23) */
+.remove-page { cursor: pointer; }
+.remove-page.is-removed { border-color: #e5484d; background: #fff5f5; }
+.remove-page.is-removed canvas { opacity: .35; }
+.remove-page canvas { max-width: 180px; max-height: 180px; }

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>案件 | 未来栄 図面管理システム</title>
-<link rel="stylesheet" href="css/style.css?v=20261223c">
+<link rel="stylesheet" href="css/style.css?v=20261223e">
 </head>
 <body>
 
@@ -456,7 +456,7 @@
 <script src="js/case-store.js?v=20261223a"></script>
 <script src="js/order-store.js?v=20261223a"></script>
 <script src="js/doc-store.js?v=20261216a"></script>
-<script src="js/pdf-split.js?v=20261215a"></script>
+<script src="js/pdf-split.js?v=20261223a"></script>
 <script src="js/pdf-annotate.js?v=20261101a"></script>
 <script src="js/drawing-parts.js?v=20261220a"></script>
 <script>
@@ -1401,6 +1401,8 @@
                   ? `<button type="button" class="btn btn-secondary btn-sm" data-file-annotate="${f.id}" title="白塗り・文字・矢印などを書き込みます">✏️ 書き込む</button>` : ""}
                 ${t === "図面" && fileViewKind(f.mimeType, f.fileName) === "pdf"
                   ? `<button type="button" class="btn btn-ghost btn-sm" data-file-addpage="${f.id}" title="この図面に、別のPDFや画像のページを足します（何ページ目に入れるか選べます）">＋ページ</button>` : ""}
+                ${t === "図面" && fileViewKind(f.mimeType, f.fileName) === "pdf"
+                  ? `<button type="button" class="btn btn-ghost btn-sm" data-file-rmpage="${f.id}" title="この図面の中の、まちがって足したページなどを消します">ページ削除</button>` : ""}
                 <button type="button" class="btn btn-ghost btn-sm" data-file-rename="${f.id}" title="この書類の名前を変えます（中身はそのまま）">名前</button>
                 <button type="button" class="btn btn-ghost btn-sm" data-file-replace="${f.id}" title="書き込みをしたPDFなどで、この書類を置き換えます">差し替え</button>
                 <button type="button" class="btn btn-ghost btn-sm btn-danger" data-file-del="${f.id}">削除</button>
@@ -2241,6 +2243,8 @@
     }
     const ann = ev.target.closest("[data-file-annotate]");
     if (ann) return annotateFile(ann.dataset.fileAnnotate);
+    const rmp = ev.target.closest("[data-file-rmpage]");
+    if (rmp) return removePagesOfDrawing(rmp.dataset.fileRmpage);
     const addp = ev.target.closest("[data-file-addpage]");
     if (addp) {
       addingPageId = addp.dataset.fileAddpage;
@@ -2307,6 +2311,30 @@
     } catch (err) {
       console.error("ページを足せませんでした", err);
       status.textContent = `ページを足せませんでした。${err.message || ""}`;
+    } finally {
+      busy = false;
+    }
+  }
+  // ページ削除：図面の中のページを選んで消す(2026-12-23 社長のリクエスト)
+  async function removePagesOfDrawing(id) {
+    const f = FILES.find((x) => x.id === id);
+    if (!f || busy) return;
+    const status = document.getElementById("docsUploadStatus");
+    busy = true;
+    try {
+      status.textContent = `「${f.fileName}」を読み込んでいます…`;
+      const trimmed = await removePagesFromDrawing(await loadOrderFileBlob(id, f.mimeType), f.fileName);
+      status.textContent = "";
+      if (!trimmed) return;
+      const saved = await overwriteOrderFile(f, trimmed, (done, total) => {
+        status.textContent = `「${f.fileName}」を保存中… ${Math.round((done / total) * 100)}%`;
+      });
+      Object.assign(f, saved);
+      status.textContent = `✅「${f.fileName}」のページを消しました。`;
+      renderDocs();
+    } catch (err) {
+      console.error("ページを消せませんでした", err);
+      status.textContent = `ページを消せませんでした。${err.message || ""}`;
     } finally {
       busy = false;
     }
