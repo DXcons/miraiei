@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>進行中の案件を管理する | 未来栄 図面管理システム</title>
-<link rel="stylesheet" href="css/style.css?v=20261223a">
+<link rel="stylesheet" href="css/style.css?v=20261223b">
 </head>
 <body>
 
@@ -427,7 +427,11 @@
         <label>お振込先（チェックした口座を請求書の下に印字します）</label>
         <div id="invBanks" class="inv-banks"></div>
       </div>
-      <label class="check-label"><input type="checkbox" id="invMark" checked> 印刷したら、載せた品物を請求済みにする（部品を全部請求した案件は「請求済み」にして請求日を入れる）</label>
+      <label class="check-label"><input type="checkbox" id="invMark"> 印刷したら、すぐに載せた品物を請求済みにする（部品を全部請求した案件は「請求済み」にして請求日を入れる）</label>
+      <div id="invMarkNotice" class="inv-mark-notice" hidden>
+        <div><b>🖨 印刷しました。まだ「請求済み」にはなっていません。</b><br>この請求書で請求したら（お客様に送ったら）、右の「請求済みにする」を押してください。</div>
+        <button type="button" class="btn btn-primary btn-sm" id="invMarkBtn">✅ 請求済みにする</button>
+      </div>
     </div>
     <div class="modal-foot">
       <span></span>
@@ -1476,6 +1480,9 @@
     const [month, cust] = key.split("\t");
     invOrders = invoiceGroupOrders(key);
     if (invOrders.length === 0) return;
+    invPendingMark = null;
+    document.getElementById("invMarkNotice").hidden = true;
+    document.getElementById("invMark").checked = false;
     const group = customerGroupOf(invOrders[0].customer);
     document.getElementById("invTitle").textContent = `請求書をつくる — ${groupLabel(cust)}　${monthLabel(month)}出荷分`;
     document.getElementById("invCustomer").value = CUSTOMER_FORMAL_NAMES[group] || invOrders[0].customer || "";
@@ -1675,10 +1682,23 @@
     }), "portrait");
     await saveInvLedger();
 
-    // 印刷に載せた部品を請求済みにする。案件は、部品が全部請求済みになったら「請求済み」にして請求日を入れる
-    if (!document.getElementById("invMark").checked) return;
-    const ids = Array.from(new Set(lines.map((l) => l.orderId)));
     const invoiceNo = document.getElementById("invNo").value.trim();
+    // 「すぐに請求済みにする」がオフ(初期値)なら、印刷のあとに「請求済みにする」ボタンを出す(2026-12-23 試し印刷で請求済みになった件)
+    if (!document.getElementById("invMark").checked) {
+      invPendingMark = { lines, issueDate, invoiceNo };
+      const notice = document.getElementById("invMarkNotice");
+      notice.hidden = false;
+      notice.scrollIntoView({ block: "nearest" });
+      toast("請求したら「✅ 請求済みにする」を押してください");
+      return;
+    }
+    await markInvoiced(lines, issueDate, invoiceNo);
+  }
+
+  // 印刷に載せた部品を請求済みにする。案件は、部品が全部請求済みになったら「請求済み」にして請求日を入れる
+  let invPendingMark = null;
+  async function markInvoiced(lines, issueDate, invoiceNo) {
+    const ids = Array.from(new Set(lines.map((l) => l.orderId)));
     try {
       for (const l of lines) {
         if (!l.rowId) continue;
@@ -1703,6 +1723,15 @@
         const data = await updateOrder(id, fields);
         Object.assign(order, fields, { updatedAtText: data.updatedAtText });
       }
+      // 請求書の画面の行にも「請求済み」を出す
+      lines.forEach((l) => {
+        const row = l.rowId ? (invCaseItems || []).find((r) => r.id === l.rowId) : null;
+        const order = orders.find((o) => o.id === l.orderId);
+        l.billed = row ? itemInvoiceDate(row, order) : (order && order.status !== "納品済み" ? (order.invoiceDate || "-") : "");
+      });
+      invPendingMark = null;
+      document.getElementById("invMarkNotice").hidden = true;
+      renderInvLines();
       renderNav();
       renderOrders();
       toast("載せた品物を「請求済み」にしました");
@@ -1793,6 +1822,13 @@
   document.getElementById("invClose").addEventListener("click", closeInvoice);
   document.getElementById("invCancel").addEventListener("click", closeInvoice);
   document.getElementById("invPrintBtn").addEventListener("click", printInvoice);
+  document.getElementById("invMarkBtn").addEventListener("click", async (ev) => {
+    const btn = ev.currentTarget;
+    if (!invPendingMark || btn.disabled) return;
+    btn.disabled = true;
+    try { await markInvoiced(invPendingMark.lines, invPendingMark.issueDate, invPendingMark.invoiceNo); }
+    finally { btn.disabled = false; }
+  });
 
   /* ---------- 追加・編集画面 ---------- */
 

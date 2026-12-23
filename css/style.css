@@ -4278,3 +4278,6 @@ select.state-pill-select {
 /* 請求書：請求済みの取り消し(2026-12-23) */
 .inv-unbill { background: none; border: none; padding: 0 2px; color: var(--accent, #e8692c); text-decoration: underline; font-size: 12px; cursor: pointer; }
 .inv-unbill:hover { opacity: .8; }
+.inv-mark-notice { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; padding: 12px 14px; border: 2px solid var(--accent); border-radius: 10px; background: #fff4ec; font-size: 14px; line-height: 1.6; }
+.inv-mark-notice[hidden] { display: none; }
+.inv-mark-notice .btn { flex-shrink: 0; }
