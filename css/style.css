@@ -4295,3 +4295,7 @@ select.state-pill-select {
 .remove-page.is-removed { border-color: #e5484d; background: #fff5f5; }
 .remove-page.is-removed canvas { opacity: .35; }
 .remove-page canvas { max-width: 180px; max-height: 180px; }
+
+/* 受注残(2026-12-23) */
+.sales.backlog td.num { line-height: 1.3; }
+.backlog-count { font-size: 11px; }

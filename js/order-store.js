@@ -952,3 +952,36 @@ function caseSeenState(order, activityMs) {
   if (!seen && order.createdOn !== deviceId() && tsMillis(order.createdAt) > s.init) return "new";
   return activityMs > (seen || s.init) + 5000 ? "updated" : "";
 }
+
+/* ---------- 受注残(2026-12-23 社長の相談。ユーザー決定：まだ出荷していないもので数える) ----------
+   asOf(“2026-12-31”)の時点で、受注していて(受注日 ≦ asOf)、まだ出荷していない部品の「数量×受注単価」。
+   見積もり中・受注せずの案件は数えない。部品の行の受注日があればそれを使う(追加の部品など)。
+   一部だけ出荷した案件は、残りの部品だけ。部品の行が無い案件は、案件の金額(出荷済みになるまで)。 */
+function backlogEntries(orders, allRows, asOf) {
+  const out = [];
+  (orders || []).forEach((o) => {
+    if (isQuoteOrder(o) || isLostOrder(o)) return;
+    const received = orderReceivedDate(o);
+    if (!received || received > asOf) return;
+    const group = customerGroupOf(o.customer);
+    const rows = orderItemRows(o, allRows);
+    if (rows.length) {
+      rows.forEach((r) => {
+        const rDate = r.orderDate && r.orderDate > received ? r.orderDate : received;
+        if (rDate > asOf) return;
+        const ship = itemShipDate(r, o);
+        if (ship && ship <= asOf) return;
+        const qty = Number(r.qty) || 0;
+        const price = r.orderUnitPrice === "" || r.orderUnitPrice === null || r.orderUnitPrice === undefined ? null : Number(r.orderUnitPrice);
+        out.push({ group, order: o, row: r, received: rDate, due: r.dueDate || o.dueDate || "", qty, noPrice: price === null || Number.isNaN(price),
+          amount: qty * (Number(price) || 0), name: `${r.drawingNo || ""}　${r.productName || ""}`.trim() });
+      });
+    } else {
+      if (isShipped(o.status) && orderShipDate(o) && orderShipDate(o) <= asOf) return;
+      const amount = typeof o.amount === "number" ? o.amount : Number(o.amount) || 0;
+      out.push({ group, order: o, row: null, received, due: o.dueDate || "", qty: 0, noPrice: !amount, amount,
+        name: o.productName || o.caseCode || "（品名なし）" });
+    }
+  });
+  return out;
+}
