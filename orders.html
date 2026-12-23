@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>進行中の案件を管理する | 未来栄 図面管理システム</title>
-<link rel="stylesheet" href="css/style.css?v=20261220a">
+<link rel="stylesheet" href="css/style.css?v=20261223a">
 </head>
 <body>
 
@@ -1549,11 +1549,11 @@
 
   function renderInvLines() {
     document.getElementById("invLines").innerHTML = `
-      <thead><tr><th></th><th>出荷日</th><th>名称</th><th>数量</th><th>単位</th><th>単価</th><th>金額</th><th>品番（見出し）</th>${invSites.length ? "<th>拠点</th>" : ""}</tr></thead>
+      <thead><tr><th><input type="checkbox" id="invAll" title="すべてにチェック／すべて外す" ${invLines.length && invLines.every((l) => l.checked) ? "checked" : ""}></th><th>出荷日</th><th>名称</th><th>数量</th><th>単位</th><th>単価</th><th>金額</th><th>品番（見出し）</th>${invSites.length ? "<th>拠点</th>" : ""}</tr></thead>
       <tbody>${invLines.length ? invLines.map((l, i) => `
         <tr>
           <td><input type="checkbox" data-ii="${i}" data-ik="checked" ${l.checked ? "checked" : ""}></td>
-          <td class="inv-date">${escapeHtml(formatOrderDate(l.date))}${l.billed ? `<br><span class="text-muted" title="この部品は請求済みです">請求済み${l.billed === "-" ? "" : " " + escapeHtml(formatOrderDate(l.billed))}</span>` : ""}</td>
+          <td class="inv-date">${escapeHtml(formatOrderDate(l.date))}${l.billed ? `<br><span class="text-muted" title="この部品は請求済みです">請求済み${l.billed === "-" ? "" : " " + escapeHtml(formatOrderDate(l.billed))}</span> <button type="button" class="link-btn inv-unbill" data-inv-unbill="${i}" title="まちがって請求済みになったときに、請求していない状態に戻します">取り消す</button>` : ""}</td>
           <td><input class="w-name" type="text" data-ii="${i}" data-ik="name" value="${escapeHtml(l.name)}"></td>
           <td><input class="w-n" type="number" data-ii="${i}" data-ik="qty" value="${escapeHtml(l.qty)}"></td>
           <td><input class="w-xs" type="text" data-ii="${i}" data-ik="unit" value="${escapeHtml(l.unit)}"></td>
@@ -1730,11 +1730,66 @@
       showInvTotal();
       return;
     }
+    // すべてにチェック／すべて外す(2026-12-23 社長のリクエスト)
+    if (ev.target.id === "invAll") {
+      invLines.forEach((l) => { l.checked = ev.target.checked; });
+      renderInvLines();
+      return;
+    }
     const el = ev.target.closest('[data-ik="checked"]');
     if (!el) return;
     invLines[Number(el.dataset.ii)].checked = el.checked;
+    const all = document.getElementById("invAll");
+    if (all) all.checked = invLines.length > 0 && invLines.every((l) => l.checked);
     showInvTotal();
   });
+  document.getElementById("invLines").addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-inv-unbill]");
+    if (b) unbillInvLine(Number(b.dataset.invUnbill));
+  });
+
+  // 請求済みの取り消し：印刷したときに請求済みになった品物を、請求していない状態に戻す(2026-12-23 社長の指摘)
+  // 部品の請求日を消し、案件が「請求済み」なら「納品済み」に戻して請求日を消す(ほかの部品の請求日はそのまま)
+  let unbilling = false;
+  async function unbillInvLine(i) {
+    const l = invLines[i];
+    if (!l || unbilling) return;
+    if (!confirm(`「${l.name}」の請求済みを取り消して、請求していない状態に戻しますか？`)) return;
+    unbilling = true;
+    try {
+      const order = orders.find((o) => o.id === l.orderId);
+      if (l.rowId) {
+        const row = (invCaseItems || []).find((r) => r.id === l.rowId);
+        if (row && row.invoicedDate) {
+          const f = { invoicedDate: "", invoiceNo: "", invoicedQty: null, invoicedAmount: null };
+          await updateCaseItem(row.id, f);
+          Object.assign(row, f);
+        }
+      }
+      if (order && (order.status === "請求済み" || order.status === "入金済み")) {
+        const fields = { status: "納品済み", invoiceDate: "" };
+        if (!l.rowId) fields.invoicedAmount = null;
+        const data = await updateOrder(order.id, fields);
+        Object.assign(order, fields, { updatedAtText: data.updatedAtText });
+      }
+      // 同じ案件のほかの行の「請求済み」の表示も、部品ごとの請求日で表示し直す
+      invLines.forEach((x) => {
+        if (x.orderId !== l.orderId) return;
+        const r = x.rowId ? (invCaseItems || []).find((y) => y.id === x.rowId) : null;
+        x.billed = r ? itemInvoiceDate(r, order) : (order && order.status !== "納品済み" ? (order.invoiceDate || "-") : "");
+      });
+      l.checked = true;
+      renderInvLines();
+      renderNav();
+      renderOrders();
+      toast("請求済みを取り消しました");
+    } catch (err) {
+      console.error("請求済みを取り消せませんでした", err);
+      toast("取り消せませんでした：" + (err.message || err));
+    } finally {
+      unbilling = false;
+    }
+  }
   document.getElementById("invClose").addEventListener("click", closeInvoice);
   document.getElementById("invCancel").addEventListener("click", closeInvoice);
   document.getElementById("invPrintBtn").addEventListener("click", printInvoice);
