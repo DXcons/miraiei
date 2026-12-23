@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>案件 | 未来栄 図面管理システム</title>
-<link rel="stylesheet" href="css/style.css?v=20261223f">
+<link rel="stylesheet" href="css/style.css?v=20261223g">
 </head>
 <body>
 
@@ -456,7 +456,7 @@
 <script src="js/case-store.js?v=20261223a"></script>
 <script src="js/order-store.js?v=20261223b"></script>
 <script src="js/doc-store.js?v=20261216a"></script>
-<script src="js/pdf-split.js?v=20261223a"></script>
+<script src="js/pdf-split.js?v=20261223b"></script>
 <script src="js/pdf-annotate.js?v=20261101a"></script>
 <script src="js/drawing-parts.js?v=20261220a"></script>
 <script>
@@ -1386,7 +1386,7 @@
     used.forEach((t) => {
       html.push(`
         <div class="doc-group">
-          <div class="doc-group-title">${t} <span>${groups[t].length}</span></div>
+          <div class="doc-group-title">${t} <span>${groups[t].length}</span>${t === "図面" ? `<button type="button" class="btn btn-secondary btn-sm print-all-btn" data-print-drawings title="この案件の図面を全部1つのPDFにまとめて開きます。開いたタブで1回印刷すれば全部印刷できます">🖨 図面をまとめて印刷</button>` : ""}</div>
           ${t === "図面" ? partsEditor.aiBarHtml() : ""}
           ${groups[t].map((f) => `
             <div class="doc-item" ${t === "図面" && fileViewKind(f.mimeType, f.fileName) === "pdf" ? `data-drop-page="${f.id}"` : ""}>
@@ -1412,7 +1412,7 @@
         </div>`);
     });
     if (rowDrawings) {
-      html.push(`<div class="field-note" style="margin-top:8px;">このほか、表の各行に図面が${rowDrawings}枚あります（行の「図面表示」から見られます）。</div>`);
+      html.push(`<div class="field-note" style="margin-top:8px;">このほか、表の各行に図面が${rowDrawings}枚あります（行の「図面表示」から見られます）。${groups["図面"].length ? "" : ` <button type="button" class="btn btn-secondary btn-sm" data-print-drawings title="表の各行の図面を1つのPDFにまとめて開きます">🖨 図面をまとめて印刷</button>`}</div>`);
     }
     if (!html.length) {
       html.push(`<div class="doc-empty">まだ書類はありません。上で種類を選んで、ファイルを追加してください。</div>`);
@@ -2243,6 +2243,14 @@
     }
     const ann = ev.target.closest("[data-file-annotate]");
     if (ann) return annotateFile(ann.dataset.fileAnnotate);
+    if (ev.target.closest("[data-print-drawings]")) {
+      // 図面をまとめて印刷(2026-12-23)：書類の「図面」の並び順で。表の行にだけある図面(以前の取り込み)も後ろに入れる
+      const files = caseFiles().filter((f) => orderDocType(f) === "図面").sort(compareOrderFiles);
+      const items = files.map((f) => ({ name: f.fileName, mimeType: f.mimeType, load: () => loadOrderFileBlob(f.id, f.mimeType) }));
+      Array.from(new Set(ROWS.filter((r) => r.drawingId).map((r) => r.drawingId)))
+        .forEach((id) => items.push({ name: id, mimeType: "application/pdf", load: () => loadPdfBlob(id, "application/pdf") }));
+      return printDrawingsTogether(items, "", document.getElementById("docsUploadStatus"));
+    }
     const rmp = ev.target.closest("[data-file-rmpage]");
     if (rmp) return removePagesOfDrawing(rmp.dataset.fileRmpage);
     const addp = ev.target.closest("[data-file-addpage]");

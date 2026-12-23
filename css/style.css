@@ -4299,3 +4299,7 @@ select.state-pill-select {
 /* 受注残(2026-12-23) */
 .sales.backlog td.num { line-height: 1.3; }
 .backlog-count { font-size: 11px; }
+
+/* 図面をまとめて印刷(2026-12-23) */
+.doc-group-title .print-all-btn { margin-left: auto; font-weight: 600; }
+.doc-group-title:has(.print-all-btn) { display: flex; align-items: center; gap: 8px; }

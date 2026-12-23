@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>進行中の案件を管理する | 未来栄 図面管理システム</title>
-<link rel="stylesheet" href="css/style.css?v=20261223f">
+<link rel="stylesheet" href="css/style.css?v=20261223g">
 </head>
 <body>
 
@@ -453,7 +453,7 @@
 <script src="js/drawing-parts.js?v=20261220a"></script>
 <script src="js/order-store.js?v=20261223b"></script>
 <script src="js/doc-store.js?v=20261216a"></script>
-<script src="js/pdf-split.js?v=20261223a"></script>
+<script src="js/pdf-split.js?v=20261223b"></script>
 <script src="js/pdf-annotate.js?v=20261101a"></script>
 <script>
   let orders = [];
@@ -2816,7 +2816,7 @@
     document.getElementById("docsCount").textContent = `${total}件`;
     document.getElementById("docsList").innerHTML = ORDER_DOC_TYPES.filter((t) => ORDER_UPLOAD_TYPES.includes(t) || groups[t].length > 0).map((t) => `
       <div class="doc-group">
-        <div class="doc-group-title">${t} <span>${groups[t].length}</span></div>
+        <div class="doc-group-title">${t} <span>${groups[t].length}</span>${t === "図面" && groups[t].some((x) => !x.missing) ? `<button type="button" class="btn btn-secondary btn-sm print-all-btn" data-print-drawings title="この案件の図面を全部1つのPDFにまとめて開きます。開いたタブで1回印刷すれば全部印刷できます">🖨 図面をまとめて印刷</button>` : ""}</div>
         ${t === "図面" ? partsEditor.aiBarHtml() : ""}
         ${groups[t].length > 0
           ? groups[t].map(docItemHtml).join("")
@@ -3072,6 +3072,18 @@
     if (replace) {
       replacingId = replace.dataset.replace.split(":")[1];
       document.getElementById("replaceFileInput").click();
+      return;
+    }
+    if (ev.target.closest("[data-print-drawings]")) {
+      // 図面をまとめて印刷(2026-12-23)：書類の小窓の「図面」の並び順で
+      const o = currentDocsOrder();
+      const items = docsGroups()["図面"].filter((x) => !x.missing).map((x) => {
+        const [kind, id] = x.key.split(":");
+        if (kind === "file") { const f = orderFiles.find((y) => y.id === id); return { name: f.fileName, mimeType: f.mimeType, load: () => loadOrderFileBlob(id, f.mimeType) }; }
+        const d = (drawings || []).find((y) => y.id === id);
+        return { name: d.fileName || d.productName || id, mimeType: d.mimeType, load: () => loadPdfBlob(id, d.mimeType) };
+      });
+      printDrawingsTogether(items, o ? (o.productName || o.caseCode || "") : "", document.getElementById("docsUploadStatus"));
       return;
     }
     const rmp = ev.target.closest("[data-rmpage]");

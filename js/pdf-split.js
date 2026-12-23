@@ -396,3 +396,52 @@ async function removePagesFromDrawing(baseBlob, baseName) {
   const data = await doc.save();
   return new File([data], baseName, { type: "application/pdf" });
 }
+
+/* ---------- 図面をまとめて印刷(2026-12-23 作業者の方の要望：1つずつ開いて印刷するのが手間) ----------
+   items: [{ name, mimeType, load: () => Promise<Blob> }] を順に1つのPDFにまとめ、新しいタブで開く。
+   開いた画面(Edgeなどのブラウザ)の印刷ボタンで、まとめて印刷できる。PDF・JPG・PNG以外は入れない。 */
+async function mergeDrawingsToPdf(items, onProgress) {
+  await splitPartsReady();
+  const out = await PDFLib.PDFDocument.create();
+  const skipped = [];
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    if (onProgress) onProgress(i + 1, items.length, it.name);
+    try {
+      const blob = await it.load();
+      const doc = await fileToPdfDoc(new File([blob], it.name, { type: blob.type || it.mimeType || "" }));
+      const pages = await out.copyPages(doc, doc.getPageIndices());
+      pages.forEach((p) => out.addPage(p));
+    } catch (err) {
+      console.warn("図面をまとめられませんでした", it.name, err);
+      skipped.push(it.name);
+    }
+  }
+  return { bytes: out.getPageCount() ? await out.save() : null, pages: out.getPageCount(), skipped };
+}
+
+async function printDrawingsTogether(items, title, statusEl) {
+  if (!items.length) return toast("印刷できる図面がありません。");
+  // ポップアップとして止められないよう、押したときにタブを開いておく
+  const win = window.open("", "_blank");
+  if (win) win.document.write(`<p style="font-family:sans-serif;padding:24px;">図面をまとめています…（${items.length}件）</p>`);
+  const say = (t) => { if (statusEl) statusEl.textContent = t; };
+  try {
+    const r = await mergeDrawingsToPdf(items, (i, n) => say(`図面をまとめています… ${i} / ${n}`));
+    if (!r.bytes) {
+      if (win) win.close();
+      say("");
+      return toast("印刷できる図面がありません（PDF・JPG・PNGの図面だけをまとめられます）。");
+    }
+    const url = URL.createObjectURL(new Blob([r.bytes], { type: "application/pdf" }));
+    if (win) win.location.href = url;
+    else window.open(url, "_blank");
+    setTimeout(() => URL.revokeObjectURL(url), 10 * 60 * 1000);
+    say(`✅ ${title ? title + "の" : ""}図面${items.length - r.skipped.length}件（${r.pages}ページ）を1つにまとめて、新しいタブで開きました。そのタブの🖨（印刷）から印刷してください。` +
+      (r.skipped.length ? `（PDF・JPG・PNGでない図面${r.skipped.length}件は入れていません：${r.skipped.join("、")}）` : ""));
+  } catch (err) {
+    if (win) win.close();
+    console.error("図面をまとめられませんでした", err);
+    say(`図面をまとめられませんでした。${err.message || ""}`);
+  }
+}
