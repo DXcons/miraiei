@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>進行中の案件を管理する | 未来栄 図面管理システム</title>
-<link rel="stylesheet" href="css/style.css?v=20261223b">
+<link rel="stylesheet" href="css/style.css?v=20261223c">
 </head>
 <body>
 
@@ -447,11 +447,11 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="js/firebase-config.js?v=20261014a"></script>
-<script src="js/common.js?v=20261110c"></script>
+<script src="js/common.js?v=20261223a"></script>
 <script src="js/pdf-store.js?v=20261014a"></script>
-<script src="js/case-store.js?v=20261214a"></script>
+<script src="js/case-store.js?v=20261223a"></script>
 <script src="js/drawing-parts.js?v=20261220a"></script>
-<script src="js/order-store.js?v=20261216b"></script>
+<script src="js/order-store.js?v=20261223a"></script>
 <script src="js/doc-store.js?v=20261216a"></script>
 <script src="js/pdf-split.js?v=20261215a"></script>
 <script src="js/pdf-annotate.js?v=20261101a"></script>
@@ -691,6 +691,8 @@
           if (key === "pending") {
             const quotes = all.filter(isQuoteOrder).length;
             summary = all.length ? `${all.length}件${quotes ? `（うち見積もり中 ${quotes}件）` : ""}` : "案件はありません";
+            const unseen = all.filter((o) => seenStateOf(o)).length;
+            if (unseen) summary += `<br><span class="seen-badge new">未確認 ${unseen}件</span> <span class="field-note">ほかのパソコンで登録・更新されました</span>`;
           } else if (key === "lost") {
             summary = all.length ? `${all.length}件` : "見送った案件はありません";
           } else {
@@ -1042,6 +1044,7 @@
           <button type="button" class="no-toggle ${openDetails.has(o.id) ? "is-open" : ""}" data-detail="${o.id}" title="注文詳細を開く／閉じる">
             ${no}<span>${openDetails.has(o.id) ? "▾" : "▸"}</span>${hasDetail(o) ? `<i class="detail-dot" title="注文詳細の入力あり"></i>` : ""}
           </button>
+          ${seenBadgeHtml(o)}
           ${statePillHtml(o)}
         </td>
         ${pending ? "" : `<td class="next-due-cell">${shipDateCell}</td>`}
@@ -1116,12 +1119,13 @@
     }
 
     const today = todayText();
+    const notice = NAV.view === "lost" ? "" : seenNoticeHtml(list);
     if (NAV.view === "lost") {
       area.innerHTML = `<div class="card" style="padding:0;">${lostTableHtml(list)}</div>`;
       return;
     }
     if (NAV.view === "pending") {
-      area.innerHTML = `<div class="card" style="padding:0;">${orderTableHtml(list, today)}</div>`;
+      area.innerHTML = notice + `<div class="card" style="padding:0;">${orderTableHtml(list, today)}</div>`;
       return;
     }
 
@@ -1136,7 +1140,7 @@
       const [ma, ca] = a.split("\t"), [mb, cb] = b.split("\t");
       return mb.localeCompare(ma) || ca.localeCompare(cb, "ja");
     });
-    area.innerHTML = keys.map((key) => {
+    area.innerHTML = notice + keys.map((key) => {
       const [month, cust] = key.split("\t");
       const rows = groups.get(key);
       const invoiced = rows.filter((o) => !monthUnbilled(o, month)).length;
@@ -1189,6 +1193,45 @@
     renderNav();
     renderOrders();
   }
+
+  /* ---------- ほかのパソコンで登録・更新された案件の印(2026-12-23 社長のリクエスト) ---------- */
+  function seenStateOf(o) {
+    return caseSeenState(o, otherActivityMs(o, filesOfOrder(o), orderItemRows(o, profitRows || [])));
+  }
+  function seenBadgeHtml(o) {
+    const st = seenStateOf(o);
+    if (st === "new") return `<span class="seen-badge new" title="ほかのパソコンで登録された案件です（このパソコンではまだ開いていません）">NEW</span>`;
+    if (st === "updated") return `<span class="seen-badge upd" title="ほかのパソコンで更新されました（書類・部品・納期など）">更新</span>`;
+    return "";
+  }
+  function seenNoticeHtml(list) {
+    const news = list.filter((o) => seenStateOf(o) === "new").length;
+    const upds = list.filter((o) => seenStateOf(o) === "updated").length;
+    if (!news && !upds) return "";
+    return `
+      <div class="seen-notice">
+        <div>🔔 ほかのパソコンで、${news ? `<b>新しい案件 ${news}件</b>` : ""}${news && upds ? "・" : ""}${upds ? `<b>更新された案件 ${upds}件</b>` : ""}があります。
+          <span class="field-note">行の「NEW」「更新」の印は、その案件を開く（No・📂書類・編集・品番のリンク）と消えます。</span></div>
+        <button type="button" class="btn btn-ghost btn-sm" data-seen-all>すべて確認済みにする</button>
+      </div>`;
+  }
+  // ほかのパソコンでの登録・更新が見えるよう、画面に戻ったときと数分おきに読み直す(入力中の小窓があるときは読み直さない)
+  let lastReloadAt = Date.now();
+  function anyModalOpen() {
+    if (document.querySelector(".modal-overlay.open")) return true;
+    const a = document.activeElement; // 一覧の入力欄・選択欄を操作中も読み直さない
+    return !!(a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName) && a.closest("#orderArea"));
+  }
+  function autoReload(force) {
+    reloadSeenData(); // 案件のページなど、ほかのタブで開いた案件も反映する
+    if (document.hidden || anyModalOpen()) return;
+    if (!force && Date.now() - lastReloadAt < 60 * 1000) { renderNav(); if (isListLevel()) renderOrders(); return; }
+    lastReloadAt = Date.now();
+    reload();
+  }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) autoReload(false); });
+  window.addEventListener("focus", () => autoReload(false));
+  setInterval(() => autoReload(true), 3 * 60 * 1000);
 
   // 一覧の「📎 書類（n）」に出す件数 = 保存した書類 + 紐づけた図面
   function docCount(order) {
@@ -1289,9 +1332,22 @@
     if (detailBtn) {
       const id = detailBtn.dataset.detail;
       if (openDetails.has(id)) openDetails.delete(id);
-      else openDetails.add(id);
+      else { openDetails.add(id); markCasesSeen(id); }
       renderOrders();
       return;
+    }
+    if (ev.target.closest("[data-seen-all]")) {
+      markCasesSeen(sortOrders(filteredOrders()).filter((o) => seenStateOf(o)).map((o) => o.id));
+      renderNav();
+      renderOrders();
+      return;
+    }
+    // 品番のリンク(案件のページ)を押したら確認済み
+    const caseLink = ev.target.closest(".order-product a");
+    if (caseLink) {
+      const tr = caseLink.closest("tr");
+      const b = tr && tr.querySelector("[data-detail]");
+      if (b) markCasesSeen(b.dataset.detail);
     }
     const menuBtn = ev.target.closest("[data-status-menu]");
     if (menuBtn) {
@@ -1908,6 +1964,7 @@
     document.getElementById("reuseBlock").hidden = true;
     const order = id ? orders.find((o) => o.id === id) : null;
     editingId = order ? order.id : null;
+    if (order) markCasesSeen(order.id);
     // 見積もり依頼の欄は、見積もりとして登録するとき・見積もり中や見送った案件・見積もりから受注した案件で出す
     quoteMode = mode === "quote" || (!!order && (isQuoteOrder(order) || isLostOrder(order) || !!order.quoteRequestDate || !!order.quoteAnswerDate || !!order.requesterName || !!order.introducer || !!order.endUser || !!order.projectName));
     fillQuoteBlock(order);
@@ -2153,6 +2210,7 @@
 
   function closeOrderModal() {
     document.getElementById("orderModal").classList.remove("open");
+    if (editingId) { markCasesSeen(editingId); renderOrders(); }
   }
 
   function readOrderForm() {
@@ -2670,6 +2728,7 @@
 
   async function openDocsModal(orderId) {
     docsOrderId = orderId;
+    markCasesSeen(orderId);
     const order = currentDocsOrder();
     document.getElementById("docsTitle").textContent =
       `書類 — ${customerDisplayName(order.customer)}${order.productName ? "／" + order.productName : ""}`;
@@ -2690,6 +2749,7 @@
       return;
     }
     document.getElementById("docsModal").classList.remove("open");
+    if (docsOrderId) markCasesSeen(docsOrderId);
     docsOrderId = null;
     renderOrders(); // 書類の件数を一覧に反映する
   }

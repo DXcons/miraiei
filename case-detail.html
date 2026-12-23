@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>案件 | 未来栄 図面管理システム</title>
-<link rel="stylesheet" href="css/style.css?v=20261223b">
+<link rel="stylesheet" href="css/style.css?v=20261223c">
 </head>
 <body>
 
@@ -451,10 +451,10 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="js/firebase-config.js?v=20261014a"></script>
-<script src="js/common.js?v=20261110c"></script>
+<script src="js/common.js?v=20261223a"></script>
 <script src="js/pdf-store.js?v=20261014a"></script>
-<script src="js/case-store.js?v=20261214a"></script>
-<script src="js/order-store.js?v=20261216b"></script>
+<script src="js/case-store.js?v=20261223a"></script>
+<script src="js/order-store.js?v=20261223a"></script>
 <script src="js/doc-store.js?v=20261216a"></script>
 <script src="js/pdf-split.js?v=20261215a"></script>
 <script src="js/pdf-annotate.js?v=20261101a"></script>
@@ -2382,6 +2382,12 @@
     try {
       ALL_ORDERS = await fetchOrders();
       ORDER = findCaseOrder(ALL_ORDERS, groupKey, code);
+      // このパソコンで案件を見た(一覧の「NEW」「更新」の印を消す)。ページを離れるときにも、自分の更新を見たことにする(2026-12-23)
+      const caseKey = caseKeyOf(groupKey, code);
+      const seenIds = () => ALL_ORDERS.filter((o) => o === ORDER || orderCaseKey(o) === caseKey).map((o) => o.id).concat(ORDER ? [ORDER.id] : []);
+      markCasesSeen(seenIds());
+      window.addEventListener("pagehide", () => markCasesSeen(seenIds()));
+      document.addEventListener("visibilitychange", () => { if (document.hidden) markCasesSeen(seenIds()); });
       // 品番を後から書き換えた案件は、今の品番を出す
       if (ORDER && ORDER.caseCode) {
         document.getElementById("crumbCode").textContent = ORDER.caseCode;

@@ -355,6 +355,7 @@ function loadCaseDocBlob(docId) {
 async function updateCaseItem(id, fields) {
   await db.collection(CASE_ITEM_COLLECTION).doc(id).update({
     ...fields,
+    updatedOn: deviceId(),
     updatedBy: auth.currentUser ? auth.currentUser.email : "",
     updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
   });
@@ -444,6 +445,7 @@ async function addCaseItemManual(item) {
     docId: "",
     sourceFile: "",
     manual: true,
+    createdOn: deviceId(),
     createdBy: auth.currentUser ? auth.currentUser.email : "",
     createdAt: firebase.firestore.FieldValue.serverTimestamp(),
   };

@@ -191,6 +191,7 @@ async function fetchOrders() {
 function orderAuditFields() {
   const now = new Date();
   return {
+    updatedOn: deviceId(),
     updatedBy: auth.currentUser ? auth.currentUser.email : "",
     updatedAtText: `${now.getFullYear()}/${pad2(now.getMonth() + 1)}/${pad2(now.getDate())} ${pad2(now.getHours())}:${pad2(now.getMinutes())}`,
     updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
@@ -200,6 +201,7 @@ function orderAuditFields() {
 // fields: { dueDate, branch, customer, productName, amount, quoteNo, invoiceDate, status, note }
 async function addOrder(fields) {
   const data = Object.assign({}, fields, orderAuditFields(), {
+    createdOn: deviceId(),
     createdBy: auth.currentUser ? auth.currentUser.email : "",
     createdAt: firebase.firestore.FieldValue.serverTimestamp(),
   });
@@ -479,6 +481,7 @@ async function saveOrderFile(orderId, docType, file, onProgress) {
     originalSize: file.size,
     mimeType: stored.type || "application/octet-stream",
     chunkCount,
+    createdOn: deviceId(),
     createdBy: auth.currentUser ? auth.currentUser.email : "",
     createdAtText: `${now.getFullYear()}/${pad2(now.getMonth() + 1)}/${pad2(now.getDate())} ${pad2(now.getHours())}:${pad2(now.getMinutes())}`,
     createdAt: firebase.firestore.FieldValue.serverTimestamp(),
@@ -506,6 +509,8 @@ async function renameOrderFile(file, newName) {
   const now = new Date();
   const fields = {
     fileName: name,
+    editedOn: deviceId(),
+    renamedAt: firebase.firestore.FieldValue.serverTimestamp(),
     renamedBy: auth.currentUser ? auth.currentUser.email : "",
     renamedAtText: `${now.getFullYear()}/${pad2(now.getMonth() + 1)}/${pad2(now.getDate())} ${pad2(now.getHours())}:${pad2(now.getMinutes())}`,
   };
@@ -553,6 +558,7 @@ async function overwriteOrderFile(old, file, onProgress) {
     fileSize: file.size,
     mimeType: file.type || old.mimeType,
     chunkCount,
+    editedOn: deviceId(),
     editedBy: auth.currentUser ? auth.currentUser.email : "",
     editedAtText: `${now.getFullYear()}/${pad2(now.getMonth() + 1)}/${pad2(now.getDate())} ${pad2(now.getHours())}:${pad2(now.getMinutes())}`,
     editedAt: firebase.firestore.FieldValue.serverTimestamp(),
@@ -888,4 +894,61 @@ function readQuoteAnswerMail(mail, orders) {
     drawings: atts.filter((a) => !isEstimate(a) && isDrawing(a)),
     others: atts.filter((a) => !isEstimate(a) && !isDrawing(a)),
   };
+}
+
+/* ---------- このパソコンで見た案件(2026-12-23 社長のリクエスト) ----------
+   ほかのパソコンで追加・更新された案件に「NEW」「更新」の印を出す。
+   見たかどうかは、このパソコン(ブラウザ)に覚える(同じアカウントを何台かで使っているため)。
+   自分のパソコンでの更新は、書き込むときの deviceId(updatedOn など)で見分けて印を出さない。
+   初めて開いたときより前の追加・更新には印を出さない。 */
+const SEEN_KEY = "miraiei.seenCases.v1";
+let seenCache = null;
+function tsMillis(v) {
+  if (!v) return 0;
+  if (typeof v.toMillis === "function") return v.toMillis();
+  if (typeof v.toDate === "function") return v.toDate().getTime();
+  if (typeof v === "number") return v;
+  if (typeof v.seconds === "number") return v.seconds * 1000;
+  return 0;
+}
+function seenData() {
+  if (seenCache) return seenCache;
+  try {
+    const s = JSON.parse(localStorage.getItem(SEEN_KEY) || "null");
+    if (s && s.init && s.m) return (seenCache = s);
+  } catch (e) { /* 読めなければ作り直す */ }
+  seenCache = { init: Date.now(), m: {} };
+  saveSeenData();
+  return seenCache;
+}
+function saveSeenData() {
+  const s = seenCache;
+  if (!s) return;
+  const keys = Object.keys(s.m);
+  if (keys.length > 1500) keys.sort((a, b) => s.m[a] - s.m[b]).slice(0, keys.length - 1500).forEach((k) => delete s.m[k]);
+  try { localStorage.setItem(SEEN_KEY, JSON.stringify(s)); } catch (e) { /* 覚えられなくても一覧は出す */ }
+}
+function reloadSeenData() { seenCache = null; }
+function markCasesSeen(ids) {
+  const s = seenData();
+  const now = Date.now();
+  (Array.isArray(ids) ? ids : [ids]).filter(Boolean).forEach((id) => { s.m[id] = now; });
+  saveSeenData();
+}
+// ほかのパソコンでの、いちばん新しい追加・更新の時刻(案件・書類・部品の行)
+function otherActivityMs(order, files, rows) {
+  const me = deviceId();
+  let t = 0;
+  const bump = (on, ...ts) => { if (on && on === me) return; ts.forEach((v) => { t = Math.max(t, tsMillis(v)); }); };
+  bump(order.updatedOn || order.createdOn, order.updatedAt, order.createdAt);
+  (files || []).forEach((f) => bump(f.editedOn || f.createdOn, f.createdAt, f.editedAt, f.renamedAt));
+  (rows || []).forEach((r) => bump(r.updatedOn || r.createdOn, r.updatedAt, r.createdAt));
+  return t;
+}
+// "new"：ほかのパソコンで登録されて、このパソコンでまだ開いていない / "updated"：開いたあとに、ほかのパソコンで更新された
+function caseSeenState(order, activityMs) {
+  const s = seenData();
+  const seen = s.m[order.id];
+  if (!seen && order.createdOn !== deviceId() && tsMillis(order.createdAt) > s.init) return "new";
+  return activityMs > (seen || s.init) + 5000 ? "updated" : "";
 }

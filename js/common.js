@@ -482,3 +482,17 @@ function modalUndoReset(id) {
   h.index = -1;
   modalUndoButtons(h);
 }
+
+// このパソコン(ブラウザ)の番号。同じアカウントでログインしていても、どのパソコンが追加・更新したかを区別する(2026-12-23)
+function deviceId() {
+  try {
+    let id = localStorage.getItem("miraiei.deviceId");
+    if (!id) {
+      id = "d" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+      localStorage.setItem("miraiei.deviceId", id);
+    }
+    return id;
+  } catch (e) {
+    return "unknown";
+  }
+}
