@@ -302,8 +302,9 @@
             ファイルを選ぶ
             <input type="file" id="docsFileInput" multiple hidden>
             <input type="file" id="replaceFileInput" hidden>
+            <input type="file" id="addPageInput" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" multiple hidden>
           </label>
-          <div class="dropzone-note">PDF・Excel・写真など。1ファイル20MBまで（写真は自動で縮小して保存します）。</div>
+          <div class="dropzone-note">PDF・Excel・写真など。1ファイル20MBまで（写真は自動で縮小して保存します）。<br>既にある図面にページを足すときは、下の図面の「＋ページ」を押すか、その図面の行にファイルをドラッグしてください。</div>
         </div>
         <div id="docsStorageMeter"></div>
       </div>
@@ -2604,7 +2605,7 @@
 
   function docItemHtml(item) {
     return `
-      <div class="doc-item">
+      <div class="doc-item" ${item.pdf && item.partsFileId ? `data-drop-page="${item.partsFileId}"` : ""}>
         <div class="doc-icon">${item.icon}</div>
         <div class="doc-info">
           <button type="button" class="doc-name" ${item.missing ? "disabled" : `data-view="${item.key}"`}>${escapeHtml(item.name)}</button>
@@ -2613,6 +2614,7 @@
         <div class="doc-actions">
           ${item.missing ? "" : `<button type="button" class="btn btn-secondary btn-sm" data-view="${item.key}">表示</button>`}
           ${item.pdf ? `<button type="button" class="btn btn-secondary btn-sm" data-annotate="${item.key}" title="白塗り・文字・矢印などを書き込みます">✏️ 書き込む</button>` : ""}
+          ${item.pdf && item.partsFileId ? `<button type="button" class="btn btn-ghost btn-sm" data-addpage="${item.partsFileId}" title="この図面に、別のPDFや画像のページ（詳細図など）を足します（何ページ目に入れるか選べます）">＋ページ</button>` : ""}
           ${item.key.startsWith("file:") ? `<button type="button" class="btn btn-ghost btn-sm" data-rename="${item.key}" title="この書類の名前を変えます（中身はそのまま）">名前</button>` : ""}
           ${item.key.startsWith("file:") ? `<button type="button" class="btn btn-ghost btn-sm" data-replace="${item.key}" title="書き込みをしたPDFなどで、この書類を置き換えます">差し替え</button>` : ""}
           <button type="button" class="btn btn-ghost btn-sm btn-danger" data-remove="${item.key}">${item.removeLabel}</button>
@@ -2920,9 +2922,65 @@
       document.getElementById("replaceFileInput").click();
       return;
     }
+    const addp = ev.target.closest("[data-addpage]");
+    if (addp) {
+      addingPageId = addp.dataset.addpage;
+      document.getElementById("addPageInput").click();
+      return;
+    }
     const annotate = ev.target.closest("[data-annotate]");
     if (annotate) annotateFile(annotate.dataset.annotate.split(":")[1]);
   });
+
+  // ＋ページ：既にある図面に、別のPDFや画像のページ(詳細図など)を足す。案件のページと同じ機能を書類の小窓にも(2026-12-23 社長の指摘)
+  // 書類の中身だけを書き換えるので、図番・品名・数量との紐づけは切れない
+  let addingPageId = null;
+  async function addPagesToDrawing(id, files) {
+    const f = orderFiles.find((x) => x.id === id);
+    if (!f || !files.length || uploading) return;
+    const status = document.getElementById("docsUploadStatus");
+    uploading = true;
+    try {
+      status.textContent = `「${f.fileName}」を読み込んでいます…`;
+      const merged = await insertPagesIntoDrawing(await loadOrderFileBlob(id, f.mimeType), f.fileName, files);
+      status.textContent = "";
+      if (!merged) return;
+      const saved = await overwriteOrderFile(f, merged, (done, total) => {
+        status.textContent = `「${f.fileName}」を保存中… ${Math.round((done / total) * 100)}%`;
+      });
+      Object.assign(f, saved);
+      status.textContent = `✅「${f.fileName}」にページを足しました。`;
+      renderDocsList();
+    } catch (err) {
+      console.error("ページを足せませんでした", err);
+      status.textContent = `ページを足せませんでした。${err.message || ""}`;
+    } finally {
+      uploading = false;
+    }
+  }
+  document.getElementById("addPageInput").addEventListener("change", (ev) => {
+    const files = Array.from(ev.target.files || []);
+    ev.target.value = "";
+    if (addingPageId) addPagesToDrawing(addingPageId, files);
+  });
+  // 図面の行にファイルをドラッグしても足せる
+  const docsListEl = document.getElementById("docsList");
+  ["dragenter", "dragover"].forEach((type) => docsListEl.addEventListener(type, (ev) => {
+    const row = ev.target.closest("[data-drop-page]");
+    if (!row) return;
+    ev.preventDefault();
+    row.classList.add("dragging");
+  }));
+  ["dragleave", "drop"].forEach((type) => docsListEl.addEventListener(type, (ev) => {
+    const row = ev.target.closest("[data-drop-page]");
+    if (!row) return;
+    ev.preventDefault();
+    row.classList.remove("dragging");
+    if (type === "drop") {
+      const files = Array.from(ev.dataTransfer.files || []);
+      if (files.length) addPagesToDrawing(row.dataset.dropPage, files);
+    }
+  }));
 
   // 書き込む：図面に白塗り・文字・矢印などを書き込み、同じ書類に上書き保存する(古い版は残さない)
   async function annotateFile(id) {
