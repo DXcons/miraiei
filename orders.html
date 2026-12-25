@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>進行中の案件を管理する | 未来栄 図面管理システム</title>
-<link rel="stylesheet" href="css/style.css?v=20261223g">
+<link rel="stylesheet" href="css/style.css?v=20261225a">
 </head>
 <body>
 
@@ -451,7 +451,7 @@
 <script src="js/pdf-store.js?v=20261014a"></script>
 <script src="js/case-store.js?v=20261223a"></script>
 <script src="js/drawing-parts.js?v=20261220a"></script>
-<script src="js/order-store.js?v=20261223b"></script>
+<script src="js/order-store.js?v=20261225a"></script>
 <script src="js/doc-store.js?v=20261216a"></script>
 <script src="js/pdf-split.js?v=20261223b"></script>
 <script src="js/pdf-annotate.js?v=20261101a"></script>
@@ -2761,6 +2761,7 @@
         <div class="doc-info">
           <button type="button" class="doc-name" ${item.missing ? "disabled" : `data-view="${item.key}"`}>${escapeHtml(item.name)}</button>
           <div class="doc-meta">${item.meta}</div>
+          ${item.file ? docTypeSelectHtml(item.file) : ""}
         </div>
         <div class="doc-actions">
           ${item.missing ? "" : `<button type="button" class="btn btn-secondary btn-sm" data-view="${item.key}">表示</button>`}
@@ -2801,10 +2802,11 @@
           key: "file:" + f.id,
           icon: fileIcon(f.mimeType, f.fileName),
           name: f.fileName,
-          meta: `${formatFileSize(f.fileSize)}・${escapeHtml(f.createdAtText || "")} ${f.replacedFrom ? "差し替え" : "登録"}${f.editedAtText ? `・${escapeHtml(f.editedAtText)} 書き込み` : ""}${f.renamedAtText ? `・${escapeHtml(f.renamedAtText)} 名前を変更` : ""}`,
+          meta: `${formatFileSize(f.fileSize)}・${escapeHtml(f.createdAtText || "")} ${f.replacedFrom ? "差し替え" : "登録"}${f.editedAtText ? `・${escapeHtml(f.editedAtText)} 書き込み` : ""}${f.renamedAtText ? `・${escapeHtml(f.renamedAtText)} 名前を変更` : ""}${f.retypedAtText ? `・${escapeHtml(f.retypedAtText)} 種類を変更` : ""}`,
           removeLabel: "削除",
           pdf: fileViewKind(f.mimeType, f.fileName) === "pdf",
           partsFileId: orderDocType(f) === "図面" ? f.id : "",
+          file: f,
         });
       });
     return groups;
@@ -2864,6 +2866,23 @@
       input.focus();
     }
   }
+
+  // 書類の種類を変える(2026-12-25)：注文書と図面を取り違えたときなど
+  document.getElementById("docsList").addEventListener("change", (ev) => {
+    const sel = ev.target.closest("select[data-doctype]");
+    if (!sel || uploading) return;
+    const f = orderFiles.find((x) => x.id === sel.dataset.doctype);
+    if (!f) return;
+    onDocTypeSelectChange(sel, f, docsCaseRows)
+      .then(async (done) => {
+        if (!done) return;
+        invCaseItems = null;
+        await partsEditor.refresh();
+        renderDocsList();
+        toast(`「${f.docType}」に移しました`);
+      })
+      .catch((err) => { console.error("種類を変えられませんでした", err); toast("種類を変えられませんでした。"); });
+  });
 
   async function removeDoc(key) {
     const [kind, id] = key.split(":");

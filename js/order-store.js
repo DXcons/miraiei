@@ -528,12 +528,59 @@ async function promptRenameOrderFile(file) {
   return fields;
 }
 
+// 書類の種類を変える(2026-12-25 中田様要望：注文書と図面を取り違えて登録したとき、その場で入れ替える)。中身・名前はそのまま
+async function changeOrderFileType(file, newType) {
+  if (!ORDER_UPLOAD_TYPES.includes(newType)) throw new Error("書類の種類が正しくありません。");
+  const now = new Date();
+  const fields = {
+    docType: newType,
+    editedOn: deviceId(),
+    retypedAt: firebase.firestore.FieldValue.serverTimestamp(),
+    retypedBy: auth.currentUser ? auth.currentUser.email : "",
+    retypedAtText: `${now.getFullYear()}/${pad2(now.getMonth() + 1)}/${pad2(now.getDate())} ${pad2(now.getHours())}:${pad2(now.getMinutes())}`,
+  };
+  await db.collection(ORDER_FILE_COLLECTION).doc(file.id).update(fields);
+  Object.assign(file, fields);
+  return fields;
+}
+
+// 書類の行に出す「種類」の選択欄。昔の種類(納品書など)の書類は、その種類も選択肢に残す
+function docTypeSelectHtml(file) {
+  const cur = orderDocType(file);
+  const types = ORDER_UPLOAD_TYPES.includes(cur) ? ORDER_UPLOAD_TYPES : [cur, ...ORDER_UPLOAD_TYPES];
+  return `<label class="doc-type-row">種類：<select class="doc-type-select" data-doctype="${file.id}" title="書類の種類を変えます（注文書と図面を取り違えたときなど）。中身と名前はそのままです">
+    ${types.map((t) => `<option value="${escapeHtml(t)}" ${t === cur ? "selected" : ""}>${escapeHtml(t)}</option>`).join("")}
+  </select></label>`;
+}
+
+// 種類の選択欄を変えたとき(書類の小窓・案件のページ共通)。図面から別の種類にするときは、その図面に登録した部品を「図面なし」にする
+async function onDocTypeSelectChange(sel, file, rows) {
+  const newType = sel.value;
+  const oldType = orderDocType(file);
+  if (newType === oldType) return false;
+  const linked = oldType === "図面" ? (rows || []).filter((r) => r.drawingFileId === file.id) : [];
+  const msg = `「${file.fileName}」の種類を「${oldType}」から「${newType}」に変えますか？` +
+    (linked.length ? `\n\nこの図面に登録した部品 ${linked.length}件 は「図面の無い部品」になります（部品の内容は残ります）。` : "");
+  if (!confirm(msg)) { sel.value = oldType; return false; }
+  sel.disabled = true;
+  try {
+    await changeOrderFileType(file, newType);
+    if (linked.length) await unlinkDrawingFile(rows, file.id);
+    return true;
+  } catch (err) {
+    sel.value = oldType;
+    sel.disabled = false;
+    throw err;
+  }
+}
+
 // 書類の登録・差し替え・書き込み・名前の変更のうち、いちばん新しいもの { at:"2026/11/25 17:53", text }
 function fileActivities(f) {
   const kind = f.docType === "図面" ? "図面" : "書類";
   const list = [{ at: f.createdAtText || "", text: f.replacedFrom ? `${kind}を差し替え` : `${kind}を追加` }];
   if (f.editedAtText) list.push({ at: f.editedAtText, text: `${kind}に書き込み` });
   if (f.renamedAtText) list.push({ at: f.renamedAtText, text: `${kind}の名前を変更` });
+  if (f.retypedAtText) list.push({ at: f.retypedAtText, text: `書類の種類を変更（${orderDocType(f)}）` });
   return list.filter((a) => a.at);
 }
 
@@ -941,7 +988,7 @@ function otherActivityMs(order, files, rows) {
   let t = 0;
   const bump = (on, ...ts) => { if (on && on === me) return; ts.forEach((v) => { t = Math.max(t, tsMillis(v)); }); };
   bump(order.updatedOn || order.createdOn, order.updatedAt, order.createdAt);
-  (files || []).forEach((f) => bump(f.editedOn || f.createdOn, f.createdAt, f.editedAt, f.renamedAt));
+  (files || []).forEach((f) => bump(f.editedOn || f.createdOn, f.createdAt, f.editedAt, f.renamedAt, f.retypedAt));
   (rows || []).forEach((r) => bump(r.updatedOn || r.createdOn, r.updatedAt, r.createdAt));
   return t;
 }

@@ -2649,6 +2649,25 @@ body:not(.make-mode) .make-only {
   flex-shrink: 0;
 }
 
+.doc-type-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  font-size: 13.5px;
+  color: var(--text-light);
+  white-space: nowrap;
+}
+
+.doc-type-select {
+  font-size: 13.5px;
+  padding: 3px 4px;
+  max-width: 150px;
+  border: 1px solid var(--border, #cfd6e0);
+  border-radius: 6px;
+  background: #fff;
+}
+
 .doc-empty {
   font-size: 15px;
   color: #a7b0bd;

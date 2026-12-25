@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>案件 | 未来栄 図面管理システム</title>
-<link rel="stylesheet" href="css/style.css?v=20261223g">
+<link rel="stylesheet" href="css/style.css?v=20261225a">
 </head>
 <body>
 
@@ -454,7 +454,7 @@
 <script src="js/common.js?v=20261223a"></script>
 <script src="js/pdf-store.js?v=20261014a"></script>
 <script src="js/case-store.js?v=20261223a"></script>
-<script src="js/order-store.js?v=20261223b"></script>
+<script src="js/order-store.js?v=20261225a"></script>
 <script src="js/doc-store.js?v=20261216a"></script>
 <script src="js/pdf-split.js?v=20261223b"></script>
 <script src="js/pdf-annotate.js?v=20261101a"></script>
@@ -1393,7 +1393,8 @@
               <div class="doc-icon">${fileIcon(f.mimeType, f.fileName)}</div>
               <div class="doc-info">
                 <button type="button" class="doc-name" data-file="${f.id}">${escapeHtml(f.fileName)}</button>
-                <div class="doc-meta">${formatFileSize(f.fileSize)}・${escapeHtml(f.createdAtText || "")} ${f.replacedFrom ? "差し替え" : "登録"}${f.editedAtText ? `・${escapeHtml(f.editedAtText)} 書き込み` : ""}${f.renamedAtText ? `・${escapeHtml(f.renamedAtText)} 名前を変更` : ""}</div>
+                <div class="doc-meta">${formatFileSize(f.fileSize)}・${escapeHtml(f.createdAtText || "")} ${f.replacedFrom ? "差し替え" : "登録"}${f.editedAtText ? `・${escapeHtml(f.editedAtText)} 書き込み` : ""}${f.renamedAtText ? `・${escapeHtml(f.renamedAtText)} 名前を変更` : ""}${f.retypedAtText ? `・${escapeHtml(f.retypedAtText)} 種類を変更` : ""}</div>
+                ${docTypeSelectHtml(f)}
               </div>
               <div class="doc-actions">
                 <button type="button" class="btn btn-secondary btn-sm" data-file="${f.id}">表示</button>
@@ -2223,6 +2224,22 @@
       docsDropzone.classList.remove("dragging");
     }));
   docsDropzone.addEventListener("drop", (ev) => uploadDocs(ev.dataTransfer.files));
+  // 書類の種類を変える(2026-12-25)：注文書と図面を取り違えたときなど
+  document.getElementById("docsList").addEventListener("change", (ev) => {
+    const sel = ev.target.closest("select[data-doctype]");
+    if (!sel) return;
+    const f = FILES.find((x) => x.id === sel.dataset.doctype);
+    if (!f) return;
+    onDocTypeSelectChange(sel, f, ROWS)
+      .then(async (done) => {
+        if (!done) return;
+        if (partsEditor.refresh) await partsEditor.refresh();
+        renderDocs();
+        render();
+        toast(`「${f.docType}」に移しました`);
+      })
+      .catch((err) => { console.error("種類を変えられませんでした", err); toast("種類を変えられませんでした。"); });
+  });
   document.getElementById("docsList").addEventListener("click", (ev) => {
     const view = ev.target.closest("[data-file]");
     if (view) return viewFile(view.dataset.file);
