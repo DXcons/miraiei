@@ -1182,11 +1182,24 @@
       checked: unshipped ? !isItemShipped(r, ORDER) : true,
       name: `${r.drawingNo}　${r.productName || ""}`.trim(),
       qty: r.qty || "", unit: "個", unitPrice: r.orderUnitPrice ?? "",
-      // DIDは注文番号ごとに備考へ入れていた
-      note: codeLabel === "注文番号" ? shownCode() : "",
+      code: String(r.orderSlipNo || "").trim() || shownCode(),
+      note: "",
     }));
+    fillDnNotes();
     renderDnLines();
     document.getElementById("dnModal").classList.add("open");
+  }
+
+  // 備考欄に品番(注文番号)を自動で入れる(2026-12-28 中田様)：載せる品物の一番上の行だけ。
+  // 行の「客先の注文書の番号」が上の行と違うときは、その行にも入れる(まれに1つだけ注文番号が違う)。
+  // DIDは前から注文番号を全部の行に入れていたので、そのまま。手で直した備考は上書きしない
+  function fillDnNotes() {
+    let prev = null;
+    dnLines.forEach((l) => {
+      const auto = !l.checked ? "" : codeLabel === "注文番号" ? shownCode() : (prev === null || l.code !== prev ? l.code : "");
+      if (l.checked) prev = l.code;
+      if (!l.noteEdited) l.note = auto;
+    });
   }
 
   function closeDnModal() {
@@ -1216,8 +1229,14 @@
     document.querySelectorAll("#dnLines [data-dk]").forEach((el) => el.addEventListener(el.type === "checkbox" ? "change" : "input", () => {
       const l = dnLines[Number(el.dataset.di)];
       l[el.dataset.dk] = el.type === "checkbox" ? el.checked : el.type === "number" ? (el.value === "" ? "" : Number(el.value)) : el.value;
+      if (el.dataset.dk === "note") l.noteEdited = true;
       el.closest("tr").querySelector("td.num").textContent = formatYen((Number(l.qty) || 0) * (Number(l.unitPrice) || 0));
       showTotal();
+      // チェックを変えたら、一番上の行が変わるので備考を入れ直す
+      if (el.dataset.dk === "checked") {
+        fillDnNotes();
+        document.querySelectorAll('#dnLines [data-dk="note"]').forEach((n) => { n.value = dnLines[Number(n.dataset.di)].note; });
+      }
     }));
   }
 
