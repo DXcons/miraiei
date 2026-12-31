@@ -496,3 +496,43 @@ function deviceId() {
     return "unknown";
   }
 }
+
+/* ---------- 日付の入力ミスを防ぐ(2026-12-31 実データに納期「202612-12-22」が入っていた) ----------
+   日付の欄は年を6桁まで打てるので、年を打ち間違えると崩れた日付が保存されていた。
+   ・全部の日付の欄に min/max(2000〜2099年)を付ける(年が4桁しか打てなくなる)
+   ・それでも範囲の外の日付になったら、変更の処理(保存など)より先に止めて、元の日付に戻す */
+const DATE_MIN = "2000-01-01", DATE_MAX = "2099-12-31";
+function isSaneDate(v) {
+  return v === "" || (/^\d{4}-\d{2}-\d{2}$/.test(v) && v >= DATE_MIN && v <= DATE_MAX);
+}
+function guardDateInput(el) {
+  if (!el.min) el.min = DATE_MIN;
+  if (!el.max) el.max = DATE_MAX;
+}
+document.addEventListener("focusin", (ev) => {
+  const el = ev.target;
+  if (el instanceof HTMLInputElement && el.type === "date") {
+    guardDateInput(el);
+    if (isSaneDate(el.value)) el.dataset.lastGoodDate = el.value;
+  }
+}, true);
+document.addEventListener("change", (ev) => {
+  const el = ev.target;
+  if (!(el instanceof HTMLInputElement) || el.type !== "date" || isSaneDate(el.value)) return;
+  ev.stopImmediatePropagation();
+  const bad = el.value;
+  el.value = el.dataset.lastGoodDate || "";
+  alert(`日付「${bad}」は正しくありません。年は4桁（例：2027）で入れてください。元の日付に戻しました。`);
+}, true);
+// ページが最初から持っている日付の欄にも付けておく(日付を選ぶ画面で 2100年以降を出さないため)
+document.addEventListener("DOMContentLoaded", () => document.querySelectorAll('input[type="date"]').forEach(guardDateInput));
+
+// 保存の前の確認：納期が受注日より前、などのおかしな日付(取り消せば保存しない)
+function confirmOrderDates(f) {
+  const bad = ["orderDate", "dueDate", "nextDueDate", "invoiceDate"].find((k) => f[k] && !isSaneDate(f[k]));
+  if (bad) { alert(`日付「${f[bad]}」が正しくありません。年は4桁（例：2027）で入れてください。`); return false; }
+  if (f.orderDate && f.dueDate && f.dueDate < f.orderDate) {
+    return confirm(`納期（${f.dueDate.replace(/-/g, "/")}）が受注日（${f.orderDate.replace(/-/g, "/")}）より前になっています。\nこのまま保存しますか？`);
+  }
+  return true;
+}
